@@ -56,6 +56,36 @@ public static class DisplayFormat
 
     public static string TimeRange(TimeSpan start, TimeSpan end) => $"{Time(start)} – {Time(end)}";
 
+    /// <summary>
+    /// Where a schedule stands right now, for display: on air, between daily windows, upcoming, paused or ended.
+    /// Mirrors the playback resolver's rules (daily window in Vietnam time, immediate schedules run until their end time).
+    /// </summary>
+    public static ScheduleStatus Status(VendingAdSystem.Domain.Entities.PlaybackSchedule schedule, DateTime utcNow)
+    {
+        var now = VietnamTimeFormatter.ToVietnamTime(utcNow);
+        var firstDay = VietnamTimeFormatter.ToVietnamTime(schedule.StartDate).Date;
+        var lastDay = VietnamTimeFormatter.ToVietnamTime(schedule.EndDate).Date;
+        var ended = now.Date > lastDay || (now.Date == lastDay && now.TimeOfDay > schedule.EndTime);
+
+        if (ended)
+            return new ScheduleStatus("ended", "Ended", $"Ended {lastDay.ToString("MMM d", English)}");
+        if (!schedule.IsActive)
+            return new ScheduleStatus("paused", "Paused", "Resume to play it again");
+        if (now.Date < firstDay)
+            return new ScheduleStatus("upcoming", "Upcoming", $"Starts {NextStart(schedule, utcNow)}");
+
+        var startedImmediately = schedule.IsImmediate
+            && schedule.ImmediateStartedAt.HasValue
+            && schedule.ImmediateStartedAt.Value.Date == utcNow.Date;
+        var inWindow = startedImmediately
+            ? now.TimeOfDay <= schedule.EndTime
+            : now.TimeOfDay >= schedule.StartTime && now.TimeOfDay <= schedule.EndTime;
+        if (inWindow)
+            return new ScheduleStatus("onair", "On air", $"Until {Time(schedule.EndTime)} today");
+
+        return new ScheduleStatus("waiting", "Scheduled", $"Next {NextStart(schedule, utcNow)}");
+    }
+
     /// <summary>"Just now", "4 min ago", "3 h ago", "Yesterday", "5 days ago", then the date.</summary>
     public static string Relative(DateTime? utc, DateTime utcNow)
     {
@@ -81,12 +111,12 @@ public static class DisplayFormat
         if (bytes <= 0)
             return "—";
         if (bytes < 1024)
-            return $"{bytes} B";
+            return string.Create(English, $"{bytes} B");
         if (bytes < 1024 * 1024)
-            return $"{bytes / 1024d:0} KB";
+            return string.Create(English, $"{bytes / 1024d:0} KB");
         if (bytes < 1024L * 1024 * 1024)
-            return $"{bytes / 1024d / 1024d:0.#} MB";
-        return $"{bytes / 1024d / 1024d / 1024d:0.##} GB";
+            return string.Create(English, $"{bytes / 1024d / 1024d:0.#} MB");
+        return string.Create(English, $"{bytes / 1024d / 1024d / 1024d:0.##} GB");
     }
 
     public static string Duration(int? seconds)
@@ -100,3 +130,6 @@ public static class DisplayFormat
     public static string Plural(int count, string singular, string? plural = null)
         => $"{count.ToString("N0", English)} {(count == 1 ? singular : plural ?? singular + "s")}";
 }
+
+/// <param name="Key">onair, waiting, upcoming, paused or ended.</param>
+public sealed record ScheduleStatus(string Key, string Label, string Detail);

@@ -1,90 +1,118 @@
+@using VendingAdSystem.Helpers
 @model List<Media>
 @{
     var users = (List<User>)ViewBag.Users;
     int? selectedUserId = ViewBag.SelectedUserId;
     string? keyword = ViewBag.Keyword;
-    ViewData["Title"] = "Quản lý toàn bộ Video";
-    const string videoPlaceholder = "/images/video-placeholder.svg";
+    ViewData["Title"] = "All videos";
+    const string placeholder = "/images/video-placeholder.svg";
+    var filtered = selectedUserId.HasValue || !string.IsNullOrWhiteSpace(keyword);
 }
 
-<div class="page-header">
-  <h1 class="page-title">Quản lý toàn bộ Video</h1>
-</div>
+<div class="admin-content-page">
+  <header class="page-head">
+    <div>
+      <h1 class="page-title">All videos</h1>
+      <p class="page-sub">@DisplayFormat.Plural(Model.Count, "video")@(filtered ? " match the filters" : " across every account") · @DisplayFormat.FileSize(Model.Sum(v => v.FileSize))</p>
+    </div>
+  </header>
 
-<form method="get" action="/admin/videos" class="card" style="margin-bottom: 1rem; display: flex; gap: 0.75rem; align-items: end; flex-wrap: wrap;">
-  <div class="form-group u-fg-inline-220">
-    <label class="form-label">Người dùng</label>
-    <select name="userId" class="form-input">
-      <option value="">Tất cả người dùng</option>
-      @foreach (var user in users)
+  <form method="get" action="/admin/videos" class="filterbar" role="search">
+    <label class="field">
+      <span class="field__label">Account</span>
+      <select name="userId" class="select">
+        <option value="">All accounts</option>
+        @foreach (var user in users)
+        {
+          <option value="@user.Id" selected="@(selectedUserId == user.Id)">@user.Username</option>
+        }
+      </select>
+    </label>
+    <label class="field filterbar__grow">
+      <span class="field__label">Search</span>
+      <span class="input-icon"><i class="bi bi-search" aria-hidden="true"></i><input type="search" name="keyword" value="@keyword" class="input" placeholder="Video or playlist name" /></span>
+    </label>
+    <div class="filterbar__actions">
+      <button type="submit" class="btn btn--primary">Apply</button>
+      @if (filtered)
       {
-        <option value="@user.Id" selected="@(selectedUserId == user.Id)">@user.Username</option>
+        <a href="/admin/videos" class="btn btn--ghost">Clear</a>
       }
-    </select>
-  </div>
-  <div class="form-group u-fg-inline-260">
-    <label class="form-label">Tìm kiếm</label>
-    <input type="text" name="keyword" value="@keyword" class="form-input" placeholder="Tên video hoặc danh sách phát" />
-  </div>
-  <button type="submit" class="btn btn-primary fx-btn">Lọc</button>
-  <a href="/admin/videos" class="btn btn-secondary fx-soft">Xóa bộ lọc</a>
-</form>
+    </div>
+  </form>
 
-<div class="table-wrapper">
   @if (!Model.Any())
   {
-    <div class="empty-state">
-      <div class="u-empty-icon-lg">🎬</div>
-      <p>Chưa có video nào.</p>
-    </div>
+    <section class="card">
+      <div class="empty">
+        <div class="empty__icon"><i class="bi bi-film" aria-hidden="true"></i></div>
+        <p class="empty__title">@(filtered ? "No videos match" : "No videos yet")</p>
+        <p class="empty__text">@(filtered ? "Try another account or search term." : "Videos appear here as operators upload them.")</p>
+      </div>
+    </section>
   }
   else
   {
-    <table class="table">
-      <thead>
-        <tr class="fx-list-row">
-          <th>Video</th>
-      <th>Người dùng</th>
-      <th>Danh sách phát</th>
-          <th>Thiết bị</th>
-          <th>Dung lượng</th>
-          <th>Ngày upload</th>
-      <th>Hành động</th>
-        </tr>
-      </thead>
-      <tbody>
-        @foreach (var video in Model)
-        {
-          <tr class="fx-list-row">
-            <td>
-              <div style="display:flex;align-items:center;gap:.65rem;min-width:220px;">
-                <img src="@(string.IsNullOrWhiteSpace(video.ThumbnailUrl) ? videoPlaceholder : video.ThumbnailUrl)" style="width:80px;height:45px;object-fit:cover;border-radius:6px;background:#f3f4f6;" onerror="this.onerror=null;this.src='@videoPlaceholder';" alt="" />
-                <span>@video.FileName</span>
-              </div>
-            </td>
-            <td><span class="badge badge-primary">@(video.User?.Username ?? "-")</span></td>
-            <td>
-              @foreach (var playlist in video.PlaylistItems.Select(i => i.Playlist).DistinctBy(p => p.Id).OrderBy(p => p.Name))
-              {
-                <span class="badge badge-secondary u-mr-035">@playlist.Name</span>
-              }
-            </td>
-            <td><span class="text-muted">Lịch phát</span></td>
-            <td>@(video.FileSize / 1024 / 1024) MB</td>
-	            <td class="text-muted text-sm">@VietnamTimeFormatter.FormatUtc(video.UploadedAt, "yyyy-MM-dd HH:mm")</td>
-            <td>
-              <div class="action-buttons">
-                <a class="btn btn-sm btn-secondary" href="@video.FileUrl" target="_blank">Xem</a>
-                <form method="post" action="/admin/videos/delete" onsubmit="return confirm('Xóa video @video.FileName?')">
-                  @Html.AntiForgeryToken()
-                  <input type="hidden" name="videoId" value="@video.Id" />
-                  <button type="submit" class="btn btn-sm btn btn-sm u-btn-danger-soft">Xóa</button>
-                </form>
-              </div>
-            </td>
+    <section class="card table-card">
+      <table class="table admin-media-table">
+        <thead>
+          <tr>
+            <th scope="col">Video</th>
+            <th scope="col">Account</th>
+            <th scope="col">Playlists</th>
+            <th scope="col">Size</th>
+            <th scope="col">Uploaded</th>
+            <th scope="col"><span class="sr-only">Actions</span></th>
           </tr>
-        }
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          @foreach (var video in Model)
+          {
+            var playlistNames = video.PlaylistItems.Select(i => i.Playlist).Where(p => p != null).DistinctBy(p => p.Id).OrderBy(p => p.Name).Select(p => p.Name).ToList();
+            var isYouTube = video.MediaType == MediaType.YouTube;
+            <tr>
+              <td data-label="Video">
+                <span class="media-cell">
+                  <span class="thumb thumb--sm"><img src="@(string.IsNullOrWhiteSpace(video.ThumbnailUrl) ? placeholder : video.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
+                  <span class="media-cell__text"><span class="truncate">@video.FileName</span><span class="muted">@(isYouTube ? "YouTube link" : DisplayFormat.Duration(video.DurationSeconds))</span></span>
+                </span>
+              </td>
+              <td data-label="Account" class="ink-2">@(video.User?.Username ?? "—")</td>
+              <td data-label="Playlists">
+                @if (playlistNames.Any())
+                {
+                  <ul class="chips chips--tight">
+                    @foreach (var name in playlistNames.Take(2))
+                    {
+                      <li class="chip">@name</li>
+                    }
+                    @if (playlistNames.Count > 2)
+                    {
+                      <li class="chip chip--muted" title="@string.Join(", ", playlistNames.Skip(2))">+@(playlistNames.Count - 2)</li>
+                    }
+                  </ul>
+                }
+                else
+                {
+                  <span class="muted">None</span>
+                }
+              </td>
+              <td data-label="Size" class="nowrap">@(isYouTube ? "—" : DisplayFormat.FileSize(video.FileSize))</td>
+              <td data-label="Uploaded" class="muted nowrap">@DisplayFormat.DateAndTime(video.UploadedAt)</td>
+              <td class="cell-actions">
+                <div class="row-actions">
+                  <a class="btn btn--secondary btn--sm" href="@video.FileUrl" target="_blank" rel="noopener noreferrer">Open</a>
+                  <form method="post" action="/admin/videos/delete">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="videoId" value="@video.Id" />
+                    <button type="submit" class="btn btn--ghost btn--sm btn--icon" aria-label="Delete @video.FileName" data-confirm="Delete “@video.FileName”?" data-confirm-detail="It's removed from @(video.User?.Username ?? "its owner")'s library and from every playlist." data-confirm-action="Delete video"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
   }
 </div>

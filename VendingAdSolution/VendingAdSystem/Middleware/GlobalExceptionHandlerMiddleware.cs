@@ -4,7 +4,7 @@ namespace VendingAdSystem.Middleware;
 
 public sealed class GlobalExceptionHandlerMiddleware
 {
-    private const string ErrorMessage = "Đã xảy ra lỗi. Vui lòng thử lại sau.";
+    private const string ErrorMessage = "Something went wrong. Please try again.";
 
     private readonly RequestDelegate _next;
     private readonly ILogger<GlobalExceptionHandlerMiddleware> _logger;
@@ -121,24 +121,31 @@ public sealed class GlobalExceptionHandlerMiddleware
 
         return context.Response.WriteAsync($$"""
             <!DOCTYPE html>
-            <html lang="vi">
+            <html lang="en">
             <head>
                 <meta charset="utf-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1">
-                <title>Unexpected error</title>
+                <title>Something went wrong · VendAD</title>
+                <link rel="icon" href="/favicon.svg" type="image/svg+xml">
                 <style>
-                    body { font-family: Arial, sans-serif; background: #f5f7fb; color: #1f2937; margin: 0; }
-                    main { max-width: 640px; margin: 10vh auto; background: #ffffff; padding: 32px; border-radius: 12px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08); }
-                    h1 { margin-top: 0; font-size: 1.75rem; }
-                    p { line-height: 1.6; }
-                    code { background: #f3f4f6; border-radius: 6px; padding: 2px 6px; }
+                    @font-face { font-family: "Instrument Serif"; src: url("/fonts/instrument-serif-latin-400-normal.woff2") format("woff2"); font-display: swap; }
+                    @font-face { font-family: "Instrument Sans"; src: url("/fonts/instrument-sans-latin-wght-normal.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+                    * { box-sizing: border-box; }
+                    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #f6f4ef; color: #17140f; font: 16px/1.6 "Instrument Sans", system-ui, sans-serif; }
+                    main { width: min(560px, 100%); padding: 40px; background: #fff; border: 1px solid rgba(23, 20, 15, .09); border-radius: 22px; }
+                    h1 { margin: 0 0 12px; font: 400 44px/1 "Instrument Serif", Georgia, serif; letter-spacing: -0.01em; }
+                    p { margin: 0 0 12px; color: #4a453d; }
+                    code { padding: 2px 8px; border-radius: 6px; background: #f2efe8; color: #17140f; font-size: 14px; }
+                    a { display: inline-flex; align-items: center; height: 42px; margin-top: 12px; padding: 0 20px; border-radius: 999px; background: #17140f; color: #fff; font-weight: 600; text-decoration: none; }
+                    a:focus-visible { outline: 2px solid #e0480f; outline-offset: 2px; }
                 </style>
             </head>
             <body>
                 <main>
-                    <h1>Đã xảy ra lỗi</h1>
-                    <p>{{ErrorMessage}}</p>
-                    <p>Mã tra cứu: <code>{{encodedCorrelationId}}</code></p>
+                    <h1>Something went wrong</h1>
+                    <p>{{ErrorMessage}} If it keeps happening, send your administrator this reference.</p>
+                    <p>Reference: <code>{{encodedCorrelationId}}</code></p>
+                    <a href="/">Back to VendAD</a>
                 </main>
             </body>
             </html>

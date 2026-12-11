@@ -2,12 +2,9 @@
 @{
     ViewData["Title"] = "Sign in";
     Layout = "_LayoutLogin";
-    var dir = Context.Request.Cookies["vendad_dir"] == "b" ? "b" : "a";
     var year = DateTime.UtcNow.Year;
 }
 
-@if (dir == "b")
-{
 <div class="auth-b">
   <main class="auth-b__form" aria-labelledby="authTitle">
     <a class="auth-brand" href="/account/login" aria-label="VendAD">
@@ -38,42 +35,3 @@
     </div>
   </section>
 </div>
-}
-else
-{
-<div class="auth-a">
-  <section class="auth-a__show" aria-label="What VendAD does">
-    <a class="auth-brand" href="/account/login" aria-label="VendAD">
-      <span class="auth-brand__mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><rect x="3" y="4" width="18" height="12" rx="2.5" fill="currentColor"/><rect x="9" y="18" width="6" height="2" rx="1" fill="currentColor"/></svg></span>
-      <span class="auth-brand__name">VendAD</span>
-    </a>
-    <div class="auth-a__pitch">
-      <h2 class="auth-a__headline">Run every vending screen in your fleet from one place.</h2>
-      <p class="auth-a__lede">Upload ads once, schedule them by device and hour, and see which players are online.</p>
-    </div>
-    <figure class="player" aria-hidden="true">
-      <div class="player__screen">
-        <img src="~/images/showcase/cold-brew-launch.jpg" alt="" />
-        <span class="player__live"><span class="dot"></span>On air</span>
-      </div>
-      <div class="player__day">
-        <div class="player__hours"><span>06:00</span><span>10:00</span><span>14:00</span><span>18:00</span><span>23:00</span></div>
-        <div class="player__track">
-          <span class="player__block" style="--from: 0; --to: 23.5">Morning coffee</span>
-          <span class="player__block is-live" style="--from: 23.5; --to: 70.6">Cold brew launch</span>
-          <span class="player__block" style="--from: 70.6; --to: 100">Evening wind-down</span>
-          <span class="player__now" style="--at: 52"></span>
-        </div>
-      </div>
-    </figure>
-  </section>
-  <main class="auth-a__panel" aria-labelledby="authTitle">
-    <div class="auth-a__card">
-      <h1 class="auth-a__title" id="authTitle">Sign in</h1>
-      <p class="auth-a__sub">Use your VendAD operator or admin account.</p>
-      <partial name="_LoginForm" model="Model" />
-    </div>
-    <p class="auth-foot">© @year VendAD</p>
-  </main>
-</div>
-}

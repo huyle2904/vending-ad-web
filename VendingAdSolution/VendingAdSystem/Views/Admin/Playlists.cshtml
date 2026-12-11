@@ -1,107 +1,141 @@
+@using VendingAdSystem.Helpers
 @model List<Playlist>
 @{
-    var devices = (List<Device>)ViewBag.Devices;
     var users = (List<User>)ViewBag.Users;
     int? selectedUserId = ViewBag.SelectedUserId;
     string? keyword = ViewBag.Keyword;
-    ViewData["Title"] = "Quản lý toàn bộ danh sách phát";
+    ViewData["Title"] = "All playlists";
+    const string placeholder = "/images/video-placeholder.svg";
+    var filtered = selectedUserId.HasValue || !string.IsNullOrWhiteSpace(keyword);
 }
 
-<div class="page-header">
-  <h1 class="page-title">Quản lý toàn bộ danh sách phát</h1>
-</div>
+<div class="admin-content-page">
+  <header class="page-head">
+    <div>
+      <h1 class="page-title">All playlists</h1>
+      <p class="page-sub">@DisplayFormat.Plural(Model.Count, "playlist")@(filtered ? " match the filters" : " across every account")</p>
+    </div>
+  </header>
 
-<form method="get" action="/admin/playlists" class="card" style="margin-bottom: 1rem; display: flex; gap: 0.75rem; align-items: end; flex-wrap: wrap;">
-  <div class="form-group u-fg-inline-220">
-    <label class="form-label">Người dùng</label>
-    <select name="userId" class="form-input">
-      <option value="">Tất cả người dùng</option>
-      @foreach (var user in users)
+  <form method="get" action="/admin/playlists" class="filterbar" role="search">
+    <label class="field">
+      <span class="field__label">Account</span>
+      <select name="userId" class="select">
+        <option value="">All accounts</option>
+        @foreach (var user in users)
+        {
+          <option value="@user.Id" selected="@(selectedUserId == user.Id)">@user.Username</option>
+        }
+      </select>
+    </label>
+    <label class="field filterbar__grow">
+      <span class="field__label">Search</span>
+      <span class="input-icon"><i class="bi bi-search" aria-hidden="true"></i><input type="search" name="keyword" value="@keyword" class="input" placeholder="Playlist or video name" /></span>
+    </label>
+    <div class="filterbar__actions">
+      <button type="submit" class="btn btn--primary">Apply</button>
+      @if (filtered)
       {
-        <option value="@user.Id" selected="@(selectedUserId == user.Id)">@user.Username</option>
+        <a href="/admin/playlists" class="btn btn--ghost">Clear</a>
       }
-    </select>
-  </div>
-  <div class="form-group u-fg-inline-260">
-    <label class="form-label">Tìm kiếm</label>
-    <input type="text" name="keyword" value="@keyword" class="form-input" placeholder="Tên danh sách phát hoặc video" />
-  </div>
-  <button type="submit" class="btn btn-primary fx-btn">Lọc</button>
-  <a href="/admin/playlists" class="btn btn-secondary fx-soft">Xóa bộ lọc</a>
-</form>
+    </div>
+  </form>
 
-<div class="table-wrapper">
   @if (!Model.Any())
   {
-    <div class="empty-state">
-      <div class="u-empty-icon-lg">📋</div>
-      <p>Chưa có playlist nào.</p>
-    </div>
+    <section class="card">
+      <div class="empty">
+        <div class="empty__icon"><i class="bi bi-collection-play" aria-hidden="true"></i></div>
+        <p class="empty__title">@(filtered ? "No playlists match" : "No playlists yet")</p>
+        <p class="empty__text">@(filtered ? "Try another account or search term." : "Playlists appear here as operators create them.")</p>
+      </div>
+    </section>
   }
   else
   {
-    <table class="table">
-      <thead>
-        <tr class="fx-list-row">
-          <th>Danh sách phát</th>
-          <th>Người dùng</th>
-          <th>Thiết bị</th>
-          <th>Video</th>
-          <th>Thời gian</th>
-          <th>Trạng thái</th>
-          <th>Hành động</th>
-        </tr>
-      </thead>
-      <tbody>
-        @foreach (var playlist in Model)
-        {
-          <tr class="fx-list-row">
-            <td><strong style="color: var(--primary);">@playlist.Name</strong></td>
-            <td><span class="badge badge-primary">@(playlist.User?.Username ?? "-")</span></td>
-            <td>@playlist.Items.Count video</td>
-            <td class="text-muted text-sm">Chỉ là mẫu</td>
-            <td><span class="badge @(playlist.IsActive ? "badge-success" : "badge-danger")">@(playlist.IsActive ? "Đang hoạt động" : "Đã tắt")</span></td>
-            <td>
-              <div class="action-buttons">
-                <button class="btn btn-sm btn-secondary" onclick="toggleEdit(@playlist.Id)">Sửa</button>
-                <form method="post" action="/admin/playlists/delete" onsubmit="return confirm('Xóa playlist @playlist.Name?')">
-                  @Html.AntiForgeryToken()
-                  <input type="hidden" name="playlistId" value="@playlist.Id" />
-                  <button type="submit" class="btn btn-sm btn btn-sm u-btn-danger-soft">Xóa</button>
-                </form>
-              </div>
-            </td>
+    <section class="card table-card">
+      <table class="table">
+        <thead>
+          <tr>
+            <th scope="col">Playlist</th>
+            <th scope="col">Account</th>
+            <th scope="col">Videos</th>
+            <th scope="col">Created</th>
+            <th scope="col">Status</th>
+            <th scope="col"><span class="sr-only">Actions</span></th>
           </tr>
-          <tr id="edit-@playlist.Id" style="display: none;">
-            <td colspan="7">
-              <form method="post" action="/admin/playlists/update">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="playlistId" value="@playlist.Id" />
-                <div class="u-grid-2-gap">
-                  <div class="form-group">
-                    <label class="form-label">Tên playlist</label>
-                    <input type="text" name="name" class="form-input" value="@playlist.Name" required />
-                  </div>
-                  <div class="form-group">
-                    <label class="form-label">Trạng thái</label>
-                    <label class="form-label u-flex-inline-center-gap">
-                      <input type="checkbox" name="isActive" value="true" @(playlist.IsActive ? "checked" : "") /> Đang hoạt động
-                    </label>
-                  </div>
-                  </div>
-                <button type="submit" class="btn btn-primary fx-btn">Lưu playlist</button>
-              </form>
-            </td>
-          </tr>
-        }
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          @foreach (var playlist in Model)
+          {
+            var items = playlist.Items.OrderBy(i => i.OrderIndex).ToList();
+            var firstThumb = items.Select(i => i.Media?.ThumbnailUrl).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t)) ?? placeholder;
+            <tr>
+              <td data-label="Playlist">
+                <span class="media-cell">
+                  <span class="thumb thumb--sm"><img src="@firstThumb" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
+                  <span class="media-cell__text"><strong class="truncate">@playlist.Name</strong><span class="muted truncate">@string.Join(", ", items.Take(3).Select(i => i.Media?.FileName))@(items.Count > 3 ? "…" : "")</span></span>
+                </span>
+              </td>
+              <td data-label="Account" class="ink-2">@(playlist.User?.Username ?? "—")</td>
+              <td data-label="Videos" class="nowrap">@items.Count</td>
+              <td data-label="Created" class="muted nowrap">@DisplayFormat.Date(playlist.CreatedAt)</td>
+              <td data-label="Status"><span class="badge @(playlist.IsActive ? "badge--ok" : "")"><span class="dot" aria-hidden="true"></span>@(playlist.IsActive ? "Active" : "Inactive")</span></td>
+              <td class="cell-actions">
+                <div class="row-actions">
+                  <button type="button" class="btn btn--secondary btn--sm" data-edit-playlist data-playlist-id="@playlist.Id" data-name="@playlist.Name" data-active="@(playlist.IsActive ? "true" : "false")">Edit</button>
+                  <form method="post" action="/admin/playlists/delete">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="playlistId" value="@playlist.Id" />
+                    <button type="submit" class="btn btn--ghost btn--sm btn--icon" aria-label="Delete @playlist.Name" data-confirm="Delete “@playlist.Name”?" data-confirm-detail="It's removed from @(playlist.User?.Username ?? "its owner")'s account. The videos stay in their library." data-confirm-action="Delete playlist"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
   }
 </div>
 
+<div class="modal" id="editPlaylistModal" hidden role="dialog" aria-modal="true" aria-labelledby="editPlaylistTitle">
+  <div class="modal__scrim" data-modal-close></div>
+  <div class="modal__panel modal__panel--sm">
+    <div class="modal__head">
+      <div><h2 class="modal__title" id="editPlaylistTitle">Edit playlist</h2></div>
+      <button type="button" class="btn btn--ghost btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    </div>
+    <form method="post" action="/admin/playlists/update">
+      @Html.AntiForgeryToken()
+      <input type="hidden" name="playlistId" id="editPlaylistId" />
+      <div class="modal__body form-stack">
+        <div class="field">
+          <label class="field__label" for="editPlaylistName">Name</label>
+          <input type="text" name="name" id="editPlaylistName" class="input" maxlength="200" required autofocus />
+        </div>
+        <label class="check">
+          <input type="checkbox" name="isActive" value="true" id="editPlaylistActive" />
+          <span>Active <span class="muted">(available to schedules)</span></span>
+        </label>
+      </div>
+      <div class="modal__foot">
+        <button type="button" class="btn btn--secondary" data-modal-close>Cancel</button>
+        <button type="submit" class="btn btn--primary">Save playlist</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+@section Scripts {
 <script>
-  function toggleEdit(id) {
-    const row = document.getElementById('edit-' + id);
-    row.style.display = row.style.display === 'none' ? 'table-row' : 'none';
-  }
+  document.addEventListener("click", function (e) {
+    var edit = e.target.closest("[data-edit-playlist]");
+    if (!edit) return;
+    document.getElementById("editPlaylistId").value = edit.dataset.playlistId;
+    document.getElementById("editPlaylistName").value = edit.dataset.name;
+    document.getElementById("editPlaylistActive").checked = edit.dataset.active === "true";
+    VendAD.openModal("editPlaylistModal", edit);
+  });
 </script>
+}

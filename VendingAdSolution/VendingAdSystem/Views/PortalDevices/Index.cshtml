@@ -2,7 +2,6 @@
 @model List<Device>
 @{
     ViewData["Title"] = "Devices";
-    var dir = Context.Request.Cookies["vendad_dir"] == "b" ? "b" : "a";
     var totalDevices = Convert.ToInt32(ViewBag.TotalDevices ?? Model.Count);
     var onlineCount = Convert.ToInt32(ViewBag.OnlineCount ?? 0);
     var offlineCount = Convert.ToInt32(ViewBag.OfflineCount ?? 0);
@@ -84,8 +83,8 @@
     <label class="toolbar__sort">
       <span class="sr-only">Sort by</span>
       <select class="select" name="sortBy" onchange="this.form.submit()">
-        <option value="deviceCode" selected="@(deviceSortBy == "deviceCode")">Sort by device code</option>
-        <option value="lastSeen" selected="@(deviceSortBy == "lastSeen")">Sort by last check-in</option>
+        <option value="deviceCode" selected="@(deviceSortBy == "deviceCode")">Device code</option>
+        <option value="lastSeen" selected="@(deviceSortBy == "lastSeen")">Last check-in</option>
       </select>
     </label>
     <label class="toolbar__sort">
@@ -120,7 +119,7 @@
     }
   </section>
 }
-else if (dir == "b")
+else
 {
   <ul class="screen-grid">
     @foreach (var device in Model)
@@ -175,86 +174,6 @@ else if (dir == "b")
       </li>
     }
   </ul>
-}
-else
-{
-  <section class="card fleet-card">
-    <div class="table-wrap">
-      <table class="table fleet-table">
-        <thead>
-          <tr>
-            <th scope="col">Device</th>
-            <th scope="col">Status</th>
-            <th scope="col">Now playing</th>
-            <th scope="col">Up next</th>
-            <th scope="col">Last check-in</th>
-            <th scope="col"><span class="sr-only">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          @foreach (var device in Model)
-          {
-            var isOnline = onlineByDeviceCode.GetValueOrDefault(device.DeviceCode);
-            var current = currentByDevice.GetValueOrDefault(device.Id);
-            var next = upcomingByDevice.GetValueOrDefault(device.Id);
-            var isLocal = string.Equals(device.PlaybackMode, "Local", StringComparison.OrdinalIgnoreCase);
-            var thumb = ThumbFor(current);
-            <tr class="@(isOnline ? "" : "is-offline")">
-              <td data-label="Device">
-                <span class="dev">
-                  <button type="button" class="mono dev__code dev__open" data-modal-open="deviceDetail-@device.Id">@device.DeviceCode</button>
-                  <span class="muted truncate">@(string.IsNullOrWhiteSpace(device.Location) ? "No location set" : device.Location)</span>
-                </span>
-              </td>
-              <td data-label="Status">
-                @if (!isOnline)
-                {
-                  <span class="badge badge--bad"><span class="dot" aria-hidden="true"></span>Offline</span>
-                }
-                else if (isLocal)
-                {
-                  <span class="badge badge--warn"><span class="dot" aria-hidden="true"></span>Local file</span>
-                }
-                else
-                {
-                  <span class="badge badge--ok"><span class="dot" aria-hidden="true"></span>Online</span>
-                }
-              </td>
-              <td data-label="Now playing">
-                @if (isLocal)
-                {
-                  <span class="media-cell"><span class="thumb thumb--sm media-cell__idle"><i class="bi bi-hdd" aria-hidden="true"></i></span><span class="media-cell__text"><span class="truncate">@(device.LocalFileName ?? "Local file")</span><span class="muted">Playing from device storage</span></span></span>
-                }
-                else if (current != null)
-                {
-                  <span class="media-cell">
-                    <span class="thumb thumb--sm"><img src="@(thumb ?? placeholder)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
-                    <span class="media-cell__text"><span class="truncate">@current.Name</span><span class="muted num">@DisplayFormat.TimeRange(current.StartTime, current.EndTime) daily</span></span>
-                  </span>
-                }
-                else
-                {
-                  <span class="muted">Nothing scheduled</span>
-                }
-              </td>
-              <td data-label="Up next">
-                @if (next != null)
-                {
-                  <span class="media-cell__text"><span class="truncate ink-2">@next.Name</span><span class="muted num nowrap">@DisplayFormat.NextStart(next, utcNow)</span></span>
-                }
-                else
-                {
-                  <span class="muted">Nothing queued</span>
-                }
-              </td>
-              <td data-label="Last check-in"><span class="nowrap @(isOnline ? "ink-2" : "")" title="@(device.LastSeen.HasValue ? DisplayFormat.DateAndTime(device.LastSeen.Value) : "Never")">@DisplayFormat.Relative(device.LastSeen, utcNow)</span></td>
-              <td class="cell-actions"><div class="row-actions">@{ await DeviceActions(device, isLocal); }</div></td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-  </section>
 }
 </div>
 

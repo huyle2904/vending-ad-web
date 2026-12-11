@@ -58,7 +58,7 @@ test.describe.serial('portal full feature flow', () => {
     await expect(page.locator('#youtubeUrl')).toBeVisible();
 
     await gotoPortal(page, '/portal/devices');
-    await expect(page.locator('body')).toContainText(/thiết bị|Device/i);
+    await expect(page.locator('body')).toContainText(/Devices/);
   });
 
   test('upload video, store thumbnail, create playlist, and add video', async ({ page }) => {
@@ -89,7 +89,7 @@ test.describe.serial('portal full feature flow', () => {
     await expect(page.getByText(playlistName)).toBeVisible();
 
     const playlistCard = page.locator('.playlist-item-card', { hasText: playlistName }).first();
-    await playlistCard.locator('button', { hasText: /Thêm video/i }).click();
+    await playlistCard.locator('button', { hasText: /Add videos/i }).click();
     await expect(page.locator('#videoModal')).toBeVisible();
     await page.locator('#videoModal input[name="mediaIds"]').first().check();
     await Promise.all([
@@ -132,7 +132,7 @@ test.describe.serial('portal full feature flow', () => {
 
     const scheduleName = `E2E schedule ${runId}`;
     const scheduleDate = uniqueFutureDate();
-    await page.locator('.schedule-mode-card').last().click();
+    await page.locator('[data-create-mode="schedule"]').click();
     await page.locator('#scheduleCreateForm input[name="Name"]').fill(scheduleName);
     await page.locator('#startDate').fill(scheduleDate);
     await page.locator('#endDate').fill(scheduleDate);

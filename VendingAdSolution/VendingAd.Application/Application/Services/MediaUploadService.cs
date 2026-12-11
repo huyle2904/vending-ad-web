@@ -86,7 +86,7 @@ public class MediaUploadService : IMediaUploadService
             return new UploadVideoResult
             {
                 Success = true,
-                Message = "Đã tải lên video",
+                Message = "Video uploaded.",
                 FileName = media.FileName,
                 FileUrl = media.FileUrl,
                 ThumbnailUrl = media.ThumbnailUrl
@@ -119,7 +119,7 @@ public class MediaUploadService : IMediaUploadService
             .ToListAsync();
 
         if (usedInSchedules.Any())
-            return new PlaylistActionResult { Success = false, Message = $"Không thể xóa video đang dùng trong schedule: {string.Join(", ", usedInSchedules)}." };
+            return new PlaylistActionResult { Success = false, Message = $"Remove the video from these schedules first: {string.Join(", ", usedInSchedules)}." };
 
         var usedInPlaylists = await _playlistItems.Query()
             .Include(i => i.Media)
@@ -130,12 +130,12 @@ public class MediaUploadService : IMediaUploadService
             .ToListAsync();
 
         if (usedInPlaylists.Any())
-            return new PlaylistActionResult { Success = false, Message = $"Không thể xóa video đang nằm trong playlist: {string.Join(", ", usedInPlaylists)}." };
+            return new PlaylistActionResult { Success = false, Message = $"Remove the video from these playlists first: {string.Join(", ", usedInPlaylists)}." };
 
         var videos = await _mediaService.GetUserMediaByIdsAsync(ids, userId);
 
         if (videos.Count != ids.Count)
-            return new PlaylistActionResult { Success = false, Message = "Không tìm thấy video" };
+            return new PlaylistActionResult { Success = false, Message = "That video no longer exists." };
 
         foreach (var video in videos)
         {
@@ -161,7 +161,7 @@ public class MediaUploadService : IMediaUploadService
                 }).ToList()
             }
         });
-        return new PlaylistActionResult { Success = true, Message = ids.Count == 1 ? "Đã xóa video" : "Đã xóa các video" };
+        return new PlaylistActionResult { Success = true, Message = ids.Count == 1 ? "Video deleted." : $"{ids.Count} videos deleted." };
     }
 
     public async Task<UploadVideoResult> UploadToPlaylistAsync(int playlistId, int userId, IFormFile? file, string scheme, HostString host)
@@ -173,7 +173,7 @@ public class MediaUploadService : IMediaUploadService
         var uploadFile = file!;
         var playlist = await _playlistManagementService.GetPlaylistForUserAsync(playlistId, userId);
         if (playlist == null)
-            return new UploadVideoResult { Success = false, Message = "Không tìm thấy danh sách phát" };
+            return new UploadVideoResult { Success = false, Message = "That playlist no longer exists." };
 
         var storedMedia = await CreateStoredMediaAsync(uploadFile, userId, validation.Extension);
         if (!storedMedia.Success)
@@ -205,7 +205,7 @@ public class MediaUploadService : IMediaUploadService
             return new UploadVideoResult
             {
                 Success = true,
-                Message = "Đã thêm video vào danh sách phát",
+                Message = "Added to the playlist.",
                 FileName = media.FileName,
                 FileUrl = media.FileUrl,
                 ThumbnailUrl = media.ThumbnailUrl,
@@ -406,7 +406,7 @@ public class MediaUploadService : IMediaUploadService
 
             if (!process.Start())
                 return requireFfprobe
-                    ? VideoProbeResult.Invalid("Không thể chạy ffprobe để kiểm tra video.")
+                    ? VideoProbeResult.Invalid("The video couldn't be checked (ffprobe failed to run).")
                     : VideoProbeResult.Valid(null);
 
             var stdoutTask = process.StandardOutput.ReadToEndAsync();
@@ -420,7 +420,7 @@ public class MediaUploadService : IMediaUploadService
             catch (OperationCanceledException)
             {
                 KillProcess(process);
-                return VideoProbeResult.Invalid("Kiểm tra video bằng ffprobe bị quá thời gian.");
+                return VideoProbeResult.Invalid("Checking the video took too long. Try a smaller file.");
             }
 
             var stdout = await stdoutTask;
@@ -429,7 +429,7 @@ public class MediaUploadService : IMediaUploadService
             if (process.ExitCode != 0)
             {
                 _logger.LogWarning("ffprobe rejected uploaded video. ExitCode={ExitCode}, Error={Error}", process.ExitCode, stderr);
-                return VideoProbeResult.Invalid("File không phải video hợp lệ hoặc không đọc được metadata.");
+                return VideoProbeResult.Invalid("This file isn't a playable video.");
             }
 
             return ParseFfprobeOutput(stdout);
@@ -438,7 +438,7 @@ public class MediaUploadService : IMediaUploadService
         {
             _logger.LogWarning(ex, "ffprobe executable was not found or could not be started.");
             return requireFfprobe
-                ? VideoProbeResult.Invalid("ffprobe chưa được cài đặt hoặc không chạy được.")
+                ? VideoProbeResult.Invalid("Video checks are unavailable on the server (ffprobe is missing).")
                 : VideoProbeResult.Valid(null);
         }
     }
@@ -499,25 +499,25 @@ public class MediaUploadService : IMediaUploadService
             }
 
             if (videoStream == null)
-                return VideoProbeResult.Invalid("File không có video stream hợp lệ.");
+                return VideoProbeResult.Invalid("This file has no video track.");
 
             var codecName = GetString(videoStream.Value, "codec_name");
             if (!IsAllowedVideoCodec(codecName))
-                return VideoProbeResult.Invalid($"Video codec '{codecName}' chưa được hỗ trợ.");
+                return VideoProbeResult.Invalid($"The {codecName} codec isn't supported. Export as H.264 MP4.");
 
             var duration = TryGetDuration(videoStream.Value);
             if (duration == null && root.TryGetProperty("format", out var format))
                 duration = TryGetDuration(format);
 
             if (duration == null || duration.Value <= TimeSpan.Zero)
-                return VideoProbeResult.Invalid("Không đọc được duration hợp lệ từ video.");
+                return VideoProbeResult.Invalid("The video's length couldn't be read.");
 
             return VideoProbeResult.Valid((int)Math.Ceiling(duration.Value.TotalSeconds));
         }
         catch (JsonException ex)
         {
             _logger.LogWarning(ex, "ffprobe returned invalid JSON.");
-            return VideoProbeResult.Invalid("Không đọc được metadata video từ ffprobe.");
+            return VideoProbeResult.Invalid("The video's details couldn't be read.");
         }
     }
 

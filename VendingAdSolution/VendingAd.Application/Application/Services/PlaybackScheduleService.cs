@@ -137,7 +137,7 @@ public class PlaybackScheduleService : IPlaybackScheduleService
             }
         });
         await PublishScheduleChangedEventAsync(schedule.Id, ScheduleChangeType.Created);
-        return new PlaybackScheduleActionResult { Success = true, Message = "Đã tạo lịch phát" };
+        return new PlaybackScheduleActionResult { Success = true, Message = "Schedule created." };
     }
 
     public async Task<PlaybackScheduleActionResult> CreateImmediateAsync(int userId, PlaybackScheduleRequest request)
@@ -191,7 +191,7 @@ public class PlaybackScheduleService : IPlaybackScheduleService
             .FirstOrDefaultAsync(s => s.Id == request.Id && s.UserId == userId);
 
         if (schedule == null)
-            return new PlaybackScheduleActionResult { Success = false, Message = "Không tìm thấy lịch phát" };
+            return new PlaybackScheduleActionResult { Success = false, Message = "That schedule no longer exists." };
 
         var validation = await ValidateRequestAsync(userId, request, schedule.Id);
         if (!validation.Success)
@@ -247,7 +247,7 @@ public class PlaybackScheduleService : IPlaybackScheduleService
             }
         });
         await PublishScheduleChangedEventAsync(schedule.Id, ScheduleChangeType.Updated, oldAffectedDeviceCodes.Concat(newAffectedDeviceCodes));
-        return new PlaybackScheduleActionResult { Success = true, Message = "Đã cập nhật lịch phát" };
+        return new PlaybackScheduleActionResult { Success = true, Message = "Schedule updated." };
     }
 
     public async Task<bool> DeleteAsync(int userId, int scheduleId)
@@ -351,11 +351,11 @@ public class PlaybackScheduleService : IPlaybackScheduleService
             .FirstOrDefaultAsync(s => s.Id == scheduleId && s.UserId == userId);
 
         if (schedule == null)
-            return new PlaybackScheduleActionResult { Success = false, Message = "Không tìm thấy lịch phát" };
+            return new PlaybackScheduleActionResult { Success = false, Message = "That schedule no longer exists." };
 
         var media = await _medias.Query().FirstOrDefaultAsync(m => m.Id == mediaId && m.UserId == userId);
         if (media == null)
-            return new PlaybackScheduleActionResult { Success = false, Message = "Video đã chọn không hợp lệ" };
+            return new PlaybackScheduleActionResult { Success = false, Message = "One of the selected videos is no longer available." };
 
         var nextOrder = schedule.Items.Select(i => i.OrderIndex).DefaultIfEmpty(-1).Max() + 1;
         await _scheduleItems.AddAsync(new PlaybackScheduleItem
@@ -378,7 +378,7 @@ public class PlaybackScheduleService : IPlaybackScheduleService
             }
         });
         await PublishScheduleChangedEventAsync(scheduleId, ScheduleChangeType.ItemAdded);
-        return new PlaybackScheduleActionResult { Success = true, Message = "Đã thêm video vào lịch phát" };
+        return new PlaybackScheduleActionResult { Success = true, Message = "Added to the schedule." };
     }
 
     public async Task<bool> RemoveItemAsync(int userId, int scheduleItemId)
@@ -454,21 +454,21 @@ public class PlaybackScheduleService : IPlaybackScheduleService
     private async Task<PlaybackScheduleActionResult> ValidateRequestAsync(int userId, PlaybackScheduleRequest request, int? currentId, bool isImmediate = false)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
-            return new PlaybackScheduleActionResult { Success = false, Message = "Tên là bắt buộc" };
+            return new PlaybackScheduleActionResult { Success = false, Message = "Give the schedule a name." };
         if (request.EndDate < request.StartDate)
             return new PlaybackScheduleActionResult { Success = false, Message = "End date must be after start date." };
         if (request.EndTime <= request.StartTime)
             return new PlaybackScheduleActionResult { Success = false, Message = "No cross-midnight time range." };
         if (!request.DeviceIds.Any())
-            return new PlaybackScheduleActionResult { Success = false, Message = "Chọn ít nhất một thiết bị" };
+            return new PlaybackScheduleActionResult { Success = false, Message = "Pick at least one device." };
         if (request.PlaylistId == null && !request.MediaIds.Any())
-            return new PlaybackScheduleActionResult { Success = false, Message = "Chọn danh sách phát hoặc danh sách video" };
+            return new PlaybackScheduleActionResult { Success = false, Message = "Pick videos or a playlist to play." };
         if (request.PlaylistId.HasValue && request.MediaIds.Any())
-            return new PlaybackScheduleActionResult { Success = false, Message = "Chỉ chọn danh sách phát hoặc danh sách video, không chọn cả hai" };
+            return new PlaybackScheduleActionResult { Success = false, Message = "Pick videos or a playlist, not both." };
 
         var validDevices = await _devices.Query().CountAsync(d => request.DeviceIds.Contains(d.Id) && d.UserId == userId && d.IsActive);
         if (validDevices != request.DeviceIds.Distinct().Count())
-            return new PlaybackScheduleActionResult { Success = false, Message = "Thiết bị không hợp lệ" };
+            return new PlaybackScheduleActionResult { Success = false, Message = "One of the selected devices isn't yours anymore." };
 
         var startUtc = _timeService.ToUtc(request.StartDate.Date);
         var endUtc = _timeService.ToUtc(request.EndDate.Date.AddDays(1).AddTicks(-1));
@@ -483,7 +483,7 @@ public class PlaybackScheduleService : IPlaybackScheduleService
             s.StartTime < request.EndTime &&
             request.StartTime < s.EndTime);
         if (overlap)
-            return new PlaybackScheduleActionResult { Success = false, Message = isImmediate ? "Thiết bị đang có lịch phát active. Vui lòng dừng hoặc xóa lịch trước khi phát ngay." : "Thiết bị đã có lịch phát hoạt động trong khoảng thời gian này." };
+            return new PlaybackScheduleActionResult { Success = false, Message = isImmediate ? "A schedule is already playing on that device. Pause or delete it before you play something now." : "A device you picked already has a schedule in that time window. Choose other times or devices." };
 
         if (request.PlaylistId.HasValue)
         {
@@ -492,11 +492,11 @@ public class PlaybackScheduleService : IPlaybackScheduleService
                     .ThenInclude(i => i.Media)
                 .FirstOrDefaultAsync(p => p.Id == request.PlaylistId.Value && p.UserId == userId && p.IsActive);
             if (playlist == null)
-                return new PlaybackScheduleActionResult { Success = false, Message = "Không tìm thấy danh sách phát" };
+                return new PlaybackScheduleActionResult { Success = false, Message = "That playlist no longer exists." };
             if (!playlist.Items.Any())
-                return new PlaybackScheduleActionResult { Success = false, Message = "Danh sách phát chưa có video" };
+                return new PlaybackScheduleActionResult { Success = false, Message = "That playlist has no videos yet." };
             if (playlist.Items.Any(i => i.Media.UserId != userId))
-                return new PlaybackScheduleActionResult { Success = false, Message = "Danh sách phát có video không hợp lệ" };
+                return new PlaybackScheduleActionResult { Success = false, Message = "That playlist has a video that is no longer available." };
         }
 
         if (request.MediaIds.Any())
@@ -504,7 +504,7 @@ public class PlaybackScheduleService : IPlaybackScheduleService
             var mediaIds = request.MediaIds.Distinct().ToList();
             var validMediaCount = await _medias.Query().CountAsync(m => mediaIds.Contains(m.Id) && m.UserId == userId);
             if (validMediaCount != mediaIds.Count)
-                return new PlaybackScheduleActionResult { Success = false, Message = "Video đã chọn không hợp lệ" };
+                return new PlaybackScheduleActionResult { Success = false, Message = "One of the selected videos is no longer available." };
         }
 
         return new PlaybackScheduleActionResult { Success = true };

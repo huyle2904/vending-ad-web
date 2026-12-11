@@ -1,75 +1,89 @@
+@using VendingAdSystem.Helpers
 @model List<Media>
 @{
     var users = (List<User>)ViewBag.Users;
     int? selectedUserId = ViewBag.SelectedUserId;
-    ViewData["Title"] = "Quản lý YouTube Video";
+    ViewData["Title"] = "All YouTube links";
+    const string placeholder = "/images/video-placeholder.svg";
 }
 
-<div class="page-header">
-  <h1 class="page-title">Quản lý YouTube Video</h1>
-</div>
+<div class="admin-content-page">
+  <header class="page-head">
+    <div>
+      <h1 class="page-title">All YouTube links</h1>
+      <p class="page-sub">@DisplayFormat.Plural(Model.Count, "link")@(selectedUserId.HasValue ? " for this account" : " across every account")</p>
+    </div>
+  </header>
 
-<form method="get" action="/admin/youtube" class="card" style="margin-bottom: 1rem; display: flex; gap: 0.75rem; align-items: end; flex-wrap: wrap;">
-  <div class="form-group u-fg-inline-220">
-    <label class="form-label">Người dùng</label>
-    <select name="userId" class="form-input">
-      <option value="">Tất cả người dùng</option>
-      @foreach (var user in users)
+  <form method="get" action="/admin/youtube" class="filterbar">
+    <label class="field">
+      <span class="field__label">Account</span>
+      <select name="userId" class="select" onchange="this.form.submit()">
+        <option value="">All accounts</option>
+        @foreach (var user in users)
+        {
+          <option value="@user.Id" selected="@(selectedUserId == user.Id)">@user.Username</option>
+        }
+      </select>
+    </label>
+    <div class="filterbar__actions">
+      <noscript><button type="submit" class="btn btn--primary">Apply</button></noscript>
+      @if (selectedUserId.HasValue)
       {
-        <option value="@user.Id" selected="@(selectedUserId == user.Id)">@user.Username</option>
+        <a href="/admin/youtube" class="btn btn--ghost">Clear</a>
       }
-    </select>
-  </div>
-  <button type="submit" class="btn btn-primary fx-btn">Lọc</button>
-  <a href="/admin/youtube" class="btn btn-secondary fx-soft">Xóa bộ lọc</a>
-</form>
+    </div>
+  </form>
 
-<div class="table-wrapper">
   @if (!Model.Any())
   {
-    <div class="empty-state">
-      <div class="u-empty-icon-lg">🎬</div>
-      <p>Chưa có YouTube video nào.</p>
-    </div>
+    <section class="card">
+      <div class="empty">
+        <div class="empty__icon"><i class="bi bi-youtube" aria-hidden="true"></i></div>
+        <p class="empty__title">No YouTube links</p>
+        <p class="empty__text">Links appear here when operators add them from their YouTube page.</p>
+      </div>
+    </section>
   }
   else
   {
-    <table class="table">
-      <thead>
-        <tr class="fx-list-row">
-          <th>Video</th>
-          <th>Link</th>
-          <th>Người dùng</th>
-          <th>Ngày thêm</th>
-          <th>Hành động</th>
-        </tr>
-      </thead>
-      <tbody>
-        @foreach (var video in Model)
-        {
-          <tr class="fx-list-row">
-            <td>
-              <div class="u-flex" style="gap:0.5rem;align-items:center;">
-                <img src="@(video.ThumbnailUrl ?? "/images/video-placeholder.svg")" style="width:80px;height:45px;object-fit:cover;border-radius:6px;" onerror="this.src='/images/video-placeholder.svg';" alt="" />
-                <span>@video.FileName</span>
-              </div>
-            </td>
-            <td><a href="@video.FileUrl" target="_blank" style="max-width:300px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">@video.FileUrl</a></td>
-            <td><span class="badge badge-primary">@(video.User?.Username ?? "-")</span></td>
-            <td class="text-muted text-sm">@VietnamTimeFormatter.FormatUtc(video.UploadedAt, "yyyy-MM-dd HH:mm")</td>
-            <td>
-              <div class="action-buttons">
-                <a class="btn btn-sm btn-secondary" href="@video.FileUrl" target="_blank">Xem</a>
-                <form method="post" action="/admin/youtube/delete" onsubmit="return confirm('Xóa YouTube video @video.FileName?')">
-                  @Html.AntiForgeryToken()
-                  <input type="hidden" name="mediaId" value="@video.Id" />
-                  <button type="submit" class="btn btn-sm u-btn-danger-soft">Xóa</button>
-                </form>
-              </div>
-            </td>
+    <section class="card table-card">
+      <table class="table admin-media-table">
+        <thead>
+          <tr>
+            <th scope="col">Video</th>
+            <th scope="col">Link</th>
+            <th scope="col">Account</th>
+            <th scope="col">Added</th>
+            <th scope="col"><span class="sr-only">Actions</span></th>
           </tr>
-        }
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          @foreach (var video in Model)
+          {
+            <tr>
+              <td data-label="Video">
+                <span class="media-cell">
+                  <span class="thumb thumb--sm"><img src="@(string.IsNullOrWhiteSpace(video.ThumbnailUrl) ? placeholder : video.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
+                  <span class="media-cell__text"><span class="truncate">@video.FileName</span></span>
+                </span>
+              </td>
+              <td data-label="Link"><a class="link truncate link--cell" href="@video.FileUrl" target="_blank" rel="noopener noreferrer">@video.FileUrl</a></td>
+              <td data-label="Account" class="ink-2">@(video.User?.Username ?? "—")</td>
+              <td data-label="Added" class="muted nowrap">@DisplayFormat.DateAndTime(video.UploadedAt)</td>
+              <td class="cell-actions">
+                <div class="row-actions">
+                  <form method="post" action="/admin/youtube/delete">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="mediaId" value="@video.Id" />
+                    <button type="submit" class="btn btn--ghost btn--sm btn--icon" aria-label="Remove @video.FileName" data-confirm="Remove this YouTube link?" data-confirm-detail="It's removed from @(video.User?.Username ?? "its owner")'s library." data-confirm-action="Remove link"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
   }
 </div>

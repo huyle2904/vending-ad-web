@@ -64,19 +64,19 @@ public class ProfileController : Controller
 
         if (string.IsNullOrWhiteSpace(currentPassword) || string.IsNullOrWhiteSpace(newPassword))
         {
-            TempData["Error"] = "Tất cả trường là bắt buộc";
+            TempData["Error"] = "Fill in all three password fields.";
             return RedirectToAction("Index");
         }
 
         if (newPassword != confirmPassword)
         {
-            TempData["Error"] = "New passwords do not match";
+            TempData["Error"] = "The new passwords don't match.";
             return RedirectToAction("Index");
         }
 
         if (newPassword.Length < 6)
         {
-            TempData["Error"] = "Password must be at least 6 characters";
+            TempData["Error"] = "Use at least 6 characters for the new password.";
             return RedirectToAction("Index");
         }
 
@@ -88,40 +88,40 @@ public class ProfileController : Controller
             var admin = await _admins.GetByIdAsync(adminId.Value);
             if (admin == null)
             {
-                TempData["Error"] = "Không tìm thấy quản trị viên";
+                TempData["Error"] = "Your admin account no longer exists.";
                 return RedirectToAction("Index");
             }
 
             var verification = _passwordHashingService.VerifyPassword(admin.PasswordHash, currentPassword);
             if (verification == PasswordVerificationResult.Failed)
             {
-                TempData["Error"] = "Current password is incorrect";
+                TempData["Error"] = "Your current password is incorrect.";
                 return RedirectToAction("Index");
             }
 
             admin.PasswordHash = _passwordHashingService.HashPassword(newPassword);
             await _admins.SaveChangesAsync();
-            TempData["Success"] = "Đã đổi mật khẩu";
+            TempData["Success"] = "Password changed.";
         }
         else if (userId != null)
         {
             var user = await _users.GetByIdAsync(userId.Value);
             if (user == null)
             {
-                TempData["Error"] = "Không tìm thấy người dùng";
+                TempData["Error"] = "Your account no longer exists.";
                 return RedirectToAction("Index");
             }
 
             var verification = _passwordHashingService.VerifyPassword(user.PasswordHash, currentPassword);
             if (verification == PasswordVerificationResult.Failed)
             {
-                TempData["Error"] = "Current password is incorrect";
+                TempData["Error"] = "Your current password is incorrect.";
                 return RedirectToAction("Index");
             }
 
             user.PasswordHash = _passwordHashingService.HashPassword(newPassword);
             await _users.SaveChangesAsync();
-            TempData["Success"] = "Đã đổi mật khẩu";
+            TempData["Success"] = "Password changed.";
         }
 
         return RedirectToAction("Index");

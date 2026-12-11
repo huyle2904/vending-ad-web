@@ -1,18 +1,74 @@
 @{
-    ViewData["Title"] = "Tài khoản";
+    ViewData["Title"] = "Account and password";
+    var email = ViewBag.Email as string;
+    var role = ViewBag.Role as string == "Admin" ? "Administrator" : "Operator";
+    var name = Context.Session.GetString("UserDisplayName") ?? Context.User.Identity?.Name ?? email ?? "Your account";
+    var initial = string.IsNullOrWhiteSpace(name) ? "U" : name.Trim().Substring(0, 1).ToUpperInvariant();
 }
 
-<div class="page-header">
-  <div>
-    <h1 class="page-title">Tài khoản</h1>
-    <p class="page-subtitle">Khu vực quản lý hồ sơ và bảo mật tài khoản.</p>
+<div class="profile-page">
+  <header class="page-head">
+    <div>
+      <h1 class="page-title">Account and password</h1>
+      <p class="page-sub">Your sign-in details. An administrator manages the rest of your account.</p>
+    </div>
+  </header>
+
+  <div class="settings-grid">
+    <section class="panel" aria-labelledby="accountTitle">
+      <header class="panel__head"><h2 class="panel__title" id="accountTitle">Your account</h2></header>
+      <div class="person person--lg">
+        <span class="avatar avatar--xl" aria-hidden="true">@initial</span>
+        <span class="person__text"><strong>@name</strong><span class="muted">@role</span></span>
+      </div>
+      <dl class="kv">
+        <div><dt>Email</dt><dd>@(string.IsNullOrWhiteSpace(email) ? "Not set" : email)</dd></div>
+        <div><dt>Role</dt><dd>@role</dd></div>
+      </dl>
+      <p class="muted panel__note">To change your username or email, ask an administrator.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="passwordTitle">
+      <header class="panel__head"><h2 class="panel__title" id="passwordTitle">Change password</h2></header>
+      <form method="post" action="/account/profile/change-password" class="form-stack" id="passwordForm" novalidate>
+        @Html.AntiForgeryToken()
+        <div class="field">
+          <label class="field__label" for="currentPassword">Current password</label>
+          <input class="input" type="password" id="currentPassword" name="currentPassword" autocomplete="current-password" required />
+        </div>
+        <div class="field">
+          <label class="field__label" for="newPassword">New password</label>
+          <input class="input" type="password" id="newPassword" name="newPassword" autocomplete="new-password" minlength="6" required aria-describedby="newPasswordHint" />
+          <p class="field__hint" id="newPasswordHint">At least 6 characters. A short sentence is easy to remember and hard to guess.</p>
+        </div>
+        <div class="field">
+          <label class="field__label" for="confirmPassword">Repeat new password</label>
+          <input class="input" type="password" id="confirmPassword" name="confirmPassword" autocomplete="new-password" required aria-describedby="passwordError" />
+        </div>
+        <p class="field__error" id="passwordError" role="alert" hidden></p>
+        <div><button type="submit" class="btn btn--primary">Change password</button></div>
+      </form>
+    </section>
   </div>
 </div>
 
-<div class="card surface">
-  <div class="empty-state">
-    <div class="empty-state-icon">•</div>
-    <p>Sẽ cập nhật tính năng sau.</p>
-    <p class="text-sm text-muted">Trang tài khoản đang được tạm ẩn để hoàn thiện luồng hồ sơ và bảo mật.</p>
-  </div>
-</div>
+@section Scripts {
+<script>
+  document.getElementById("passwordForm").addEventListener("submit", function (e) {
+    var current = document.getElementById("currentPassword");
+    var next = document.getElementById("newPassword");
+    var confirm = document.getElementById("confirmPassword");
+    var error = document.getElementById("passwordError");
+    var message = !current.value ? "Enter your current password."
+      : next.value.length < 6 ? "Use at least 6 characters for the new password."
+      : next.value !== confirm.value ? "The new passwords don't match."
+      : "";
+    error.textContent = message;
+    error.hidden = !message;
+    if (message) {
+      e.preventDefault();
+      (!current.value ? current : next.value.length < 6 ? next : confirm).focus();
+    }
+  });
+</script>
+}

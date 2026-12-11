@@ -51,23 +51,23 @@ public sealed class AppUpdateController : Controller
         [FromForm] string? notes)
     {
         if (file == null || file.Length == 0)
-            return BadRequest(new { message = "File APK là bắt buộc." });
+            return BadRequest(new { message = "Choose an APK file to upload." });
 
         if (file.Length > MaxApkBytes)
-            return BadRequest(new { message = "File APK không được vượt quá 100 MB." });
+            return BadRequest(new { message = "The APK can be at most 100 MB." });
 
         if (string.IsNullOrWhiteSpace(version))
-            return BadRequest(new { message = "Version là bắt buộc." });
+            return BadRequest(new { message = "Enter the version number." });
 
         var normalizedVersion = version.Trim();
         if (!System.Text.RegularExpressions.Regex.IsMatch(normalizedVersion, @"^\d+\.\d+\.\d+$"))
-            return BadRequest(new { message = "Version phải có định dạng số x.y.z, ví dụ 1.0.1." });
+            return BadRequest(new { message = "Use a version like 1.0.1 (three numbers separated by dots)." });
 
         if (!file.FileName.EndsWith(".apk", StringComparison.OrdinalIgnoreCase))
-            return BadRequest(new { message = "Chỉ chấp nhận file .apk." });
+            return BadRequest(new { message = "Only .apk files can be uploaded." });
 
         if (notes?.Length > 2_000)
-            return BadRequest(new { message = "Ghi chú không được vượt quá 2.000 ký tự." });
+            return BadRequest(new { message = "Release notes can be at most 2,000 characters." });
 
         var uploadsPath = GetUploadsPath();
         Directory.CreateDirectory(uploadsPath);
@@ -87,7 +87,7 @@ public sealed class AppUpdateController : Controller
             }
 
             if (!IsValidApkArchive(temporaryApkPath))
-                return BadRequest(new { message = "File không có cấu trúc APK Android hợp lệ." });
+                return BadRequest(new { message = "This file isn't a valid Android APK." });
 
             string checksum;
             await using (var input = System.IO.File.OpenRead(temporaryApkPath))
@@ -126,7 +126,7 @@ public sealed class AppUpdateController : Controller
             return Ok(new
             {
                 success = true,
-                message = $"Upload APK version {normalizedVersion} thành công.",
+                message = $"Version {normalizedVersion} is live. Players update at their next check.",
                 version = normalizedVersion,
                 sha256 = checksum
             });

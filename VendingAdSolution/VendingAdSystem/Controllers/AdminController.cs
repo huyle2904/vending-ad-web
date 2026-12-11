@@ -100,7 +100,7 @@ public class AdminController : Controller
             .Select(offset => vietnamToday.AddDays(offset - 6))
             .Select(date => new DailyUploadStat
             {
-                Label = date.ToString("dd/MM"),
+                Label = date.ToString("ddd d", System.Globalization.CultureInfo.InvariantCulture),
                 Count = medias.Count(m => _timeService.ToVietnamTime(m.UploadedAt).Date == date)
             })
             .ToList();
@@ -159,7 +159,7 @@ public class AdminController : Controller
 
         if (media == null)
         {
-            TempData["Error"] = "Không tìm thấy video.";
+            TempData["Error"] = "That video no longer exists.";
             return RedirectToAction("Videos");
         }
 
@@ -183,7 +183,7 @@ public class AdminController : Controller
             }
         });
 
-        TempData["Success"] = "Đã xóa video.";
+        TempData["Success"] = "Video deleted.";
         return RedirectToAction("Videos");
     }
 
@@ -255,7 +255,7 @@ public class AdminController : Controller
             return Unauthorized();
 
         var updated = await _playbackScheduleService.ToggleByIdAsync(scheduleId);
-        TempData[updated ? "Success" : "Error"] = updated ? "Đã cập nhật lịch phát." : "Không tìm thấy lịch phát.";
+        TempData[updated ? "Success" : "Error"] = updated ? "Schedule updated." : "That schedule no longer exists.";
         return RedirectToAction("Schedules");
     }
 
@@ -266,7 +266,7 @@ public class AdminController : Controller
             return Unauthorized();
 
         var deleted = await _playbackScheduleService.DeleteByIdAsync(scheduleId);
-        TempData[deleted ? "Success" : "Error"] = deleted ? "Đã xóa lịch phát." : "Xóa lịch phát thất bại.";
+        TempData[deleted ? "Success" : "Error"] = deleted ? "Schedule deleted." : "The schedule couldn't be deleted.";
         return RedirectToAction("Schedules");
     }
 
@@ -281,13 +281,13 @@ public class AdminController : Controller
 
         if (playlist == null)
         {
-            TempData["Error"] = "Không tìm thấy danh sách phát.";
+            TempData["Error"] = "That playlist no longer exists.";
             return RedirectToAction("Playlists");
         }
 
         if (string.IsNullOrWhiteSpace(name))
         {
-            TempData["Error"] = "Tên danh sách phát là bắt buộc.";
+            TempData["Error"] = "Give the playlist a name.";
             return RedirectToAction("Playlists");
         }
 
@@ -295,7 +295,7 @@ public class AdminController : Controller
         playlist.IsActive = isActive;
 
         await _playlists.SaveChangesAsync();
-        TempData["Success"] = "Đã cập nhật danh sách phát.";
+        TempData["Success"] = "Playlist saved.";
         return RedirectToAction("Playlists");
     }
 
@@ -308,13 +308,13 @@ public class AdminController : Controller
         var playlist = await _playlists.Query().FirstOrDefaultAsync(p => p.Id == playlistId);
         if (playlist == null)
         {
-            TempData["Error"] = "Không tìm thấy danh sách phát.";
+            TempData["Error"] = "That playlist no longer exists.";
             return RedirectToAction("Playlists");
         }
 
         _playlists.Delete(playlist);
         await _playlists.SaveChangesAsync();
-        TempData["Success"] = "Đã xóa danh sách phát.";
+        TempData["Success"] = "Playlist deleted.";
         return RedirectToAction("Playlists");
     }
 
@@ -338,7 +338,7 @@ public class AdminController : Controller
         var user = await _userService.GetByIdAsync(userId);
         if (user == null)
         {
-            TempData["Error"] = "Không tìm thấy người dùng";
+            TempData["Error"] = "That account no longer exists.";
             return RedirectToAction("Users");
         }
 
@@ -348,14 +348,14 @@ public class AdminController : Controller
 
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(email))
         {
-            TempData["Error"] = "Tên đăng nhập và email là bắt buộc";
+            TempData["Error"] = "Username and email are required.";
             return RedirectToAction("Users");
         }
 
         var exists = await _userService.IsUsernameTakenAsync(username, userId);
         if (exists)
         {
-            TempData["Error"] = "Username already exists";
+            TempData["Error"] = $"The username {username} is already taken.";
             return RedirectToAction("Users");
         }
 
@@ -376,7 +376,7 @@ public class AdminController : Controller
                 user.FullName
             }
         });
-        TempData["Success"] = $"User {username} updated";
+        TempData["Success"] = $"Saved changes to {username}.";
         return RedirectToAction("Users");
     }
 
@@ -389,7 +389,7 @@ public class AdminController : Controller
         var user = await _userService.GetByIdAsync(userId);
         if (user == null)
         {
-            TempData["Error"] = "Không tìm thấy người dùng";
+            TempData["Error"] = "That account no longer exists.";
             return RedirectToAction("Users");
         }
 
@@ -407,7 +407,7 @@ public class AdminController : Controller
             }
         });
 
-        TempData["Success"] = user.IsActive ? $"User {user.Username} activated" : $"User {user.Username} disabled";
+        TempData["Success"] = user.IsActive ? $"{user.Username} can sign in again." : $"{user.Username} is deactivated and can't sign in.";
         return RedirectToAction("Users");
     }
 
@@ -423,14 +423,14 @@ public class AdminController : Controller
 
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(email))
         {
-            TempData["Error"] = "Tên đăng nhập và email là bắt buộc";
+            TempData["Error"] = "Username and email are required.";
             return RedirectToAction("Users");
         }
 
         var exists = await _userService.GetByUsernameAsync(username);
         if (exists != null)
         {
-            TempData["Error"] = "Username already exists";
+            TempData["Error"] = $"The username {username} is already taken.";
             return RedirectToAction("Users");
         }
 
@@ -460,7 +460,9 @@ public class AdminController : Controller
             }
         });
 
-        TempData["Success"] = $"Đã tạo user {username}. Mật khẩu tạm thời chỉ hiển thị lần này: {temporaryPassword}";
+        TempData["Success"] = $"Account {username} created.";
+        TempData["TemporaryPasswordFor"] = username;
+        TempData["TemporaryPassword"] = temporaryPassword;
         return RedirectToAction("Users");
     }
 
@@ -473,7 +475,7 @@ public class AdminController : Controller
         var user = await _userService.GetByIdAsync(userId);
         if (user == null)
         {
-            TempData["Error"] = "Không tìm thấy người dùng";
+            TempData["Error"] = "That account no longer exists.";
             return RedirectToAction("Users");
         }
 
@@ -491,7 +493,9 @@ public class AdminController : Controller
             }
         });
 
-        TempData["Success"] = $"Đã đặt lại mật khẩu cho {user.Username}. Mật khẩu tạm thời chỉ hiển thị lần này: {temporaryPassword}";
+        TempData["Success"] = $"Password reset for {user.Username}.";
+        TempData["TemporaryPasswordFor"] = user.Username;
+        TempData["TemporaryPassword"] = temporaryPassword;
         return RedirectToAction("Users");
     }
 
@@ -504,20 +508,20 @@ public class AdminController : Controller
         var user = await _userService.GetByIdAsync(userId);
         if (user == null || !user.IsActive)
         {
-            TempData["Error"] = "Tài khoản gán không hợp lệ.";
+            TempData["Error"] = "Pick an active account to assign the device to.";
             return RedirectToAction("Devices");
         }
 
         var device = await _deviceService.GetByIdAsync(deviceId);
         if (device == null)
         {
-            TempData["Error"] = "Không tìm thấy thiết bị.";
+            TempData["Error"] = "That device no longer exists.";
             return RedirectToAction("Devices");
         }
 
         if (device.UserId.HasValue)
         {
-            TempData["Error"] = "Thiết bị đã được gán cho tài khoản.";
+            TempData["Error"] = "That device already belongs to an account.";
             return RedirectToAction("Devices");
         }
 
@@ -526,7 +530,7 @@ public class AdminController : Controller
         device.ClaimedAt = _timeService.UtcNow;
 
         await _deviceService.SaveChangesAsync();
-        TempData["Success"] = $"Đã gán thiết bị '{device.DeviceCode}' cho {user.Username}.";
+        TempData["Success"] = $"{device.DeviceCode} now belongs to {user.Username}.";
         return RedirectToAction("Devices");
     }
 
@@ -540,14 +544,14 @@ public class AdminController : Controller
 
         if (device == null)
         {
-            TempData["Error"] = "Không tìm thấy thiết bị.";
+            TempData["Error"] = "That device no longer exists.";
             return RedirectToAction("Devices");
         }
 
         _deviceService.Remove(device);
         await _deviceService.SaveChangesAsync();
 
-        TempData["Success"] = "Đã xóa thiết bị.";
+        TempData["Success"] = $"{device.DeviceCode} deleted.";
         return RedirectToAction("Devices");
     }
 
@@ -564,7 +568,7 @@ public class AdminController : Controller
             return RedirectToAction("Devices");
         }
 
-        TempData["Success"] = $"Đã cấp lại secret cho thiết bị {result.DeviceCode}. Secret chỉ hiển thị một lần.";
+        TempData["Success"] = $"New secret issued for {result.DeviceCode}.";
         TempData["DeviceSecretDeviceCode"] = result.DeviceCode;
         TempData["DeviceSecret"] = result.DeviceSecret;
         return RedirectToAction("Devices");
@@ -578,7 +582,7 @@ public class AdminController : Controller
 
         var result = await _deviceCredentialService.RevokeSecretAsync(deviceId, _timeService.UtcNow);
         TempData[result.Success ? "Success" : "Error"] = result.Success
-            ? $"Đã thu hồi secret của thiết bị {result.DeviceCode}."
+            ? $"Secret revoked. {result.DeviceCode} can't reach the API until you issue a new one."
             : result.Message;
 
         return RedirectToAction("Devices");
@@ -625,7 +629,7 @@ public class AdminController : Controller
         var media = await _mediaService.GetByIdAsync(mediaId);
         if (media == null || media.MediaType != Domain.Entities.MediaType.YouTube)
         {
-            TempData["Error"] = "Không tìm thấy link YouTube.";
+            TempData["Error"] = "That YouTube link no longer exists.";
             return RedirectToAction("YouTube");
         }
 
@@ -644,7 +648,7 @@ public class AdminController : Controller
             }
         });
 
-        TempData["Success"] = "Đã xóa link YouTube.";
+        TempData["Success"] = "YouTube link removed.";
         return RedirectToAction("YouTube");
     }
 }

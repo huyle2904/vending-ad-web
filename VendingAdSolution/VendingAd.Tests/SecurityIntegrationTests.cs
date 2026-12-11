@@ -422,7 +422,7 @@ public class SecurityIntegrationTests
         Assert.True(response.Headers.TryGetValues(CorrelationIdMiddleware.CorrelationIdHeader, out var values));
         Assert.Equal("test-exception-api", Assert.Single(values));
         Assert.False(document.RootElement.GetProperty("success").GetBoolean());
-        Assert.Equal("Đã xảy ra lỗi. Vui lòng thử lại sau.", document.RootElement.GetProperty("message").GetString());
+        Assert.Equal("Something went wrong. Please try again.", document.RootElement.GetProperty("message").GetString());
         Assert.Equal("test-exception-api", document.RootElement.GetProperty("correlationId").GetString());
         Assert.DoesNotContain("API test boom", content);
         Assert.DoesNotContain("InvalidOperationException", content);
@@ -447,7 +447,7 @@ public class SecurityIntegrationTests
         Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
         Assert.True(response.Headers.TryGetValues(CorrelationIdMiddleware.CorrelationIdHeader, out var values));
         Assert.Equal("test-exception-page", Assert.Single(values));
-        Assert.Contains("Đã xảy ra lỗi", content);
+        Assert.Contains("Something went wrong", content);
         Assert.Contains("test-exception-page", content);
         Assert.DoesNotContain("Page test boom", content);
         Assert.DoesNotContain("InvalidOperationException", content);

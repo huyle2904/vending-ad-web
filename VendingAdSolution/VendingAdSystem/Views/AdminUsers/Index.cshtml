@@ -1,131 +1,203 @@
+@using VendingAdSystem.Helpers
 @model List<User>
 @{
-    ViewData["Title"] = "Quản lý Tài khoản";
-    var adminEmail = Context.Session.GetString("AdminEmail");
+    ViewData["Title"] = "Accounts";
+    var tempPasswordFor = TempData["TemporaryPasswordFor"] as string;
+    var tempPassword = TempData["TemporaryPassword"] as string;
+    var active = Model.Count(u => u.IsActive);
 }
 
-<div class="page-header">
-  <h1 class="page-title">Quản lý Tài khoản</h1>
-</div>
-
-<div class="card u-mb-1">
-    <div class="card-header">
-    <h3 class="card-title">Tạo tài khoản mới</h3>
-  </div>
-  <form method="post" action="/admin/users/create" class="grid grid-cols-3 u-gap-1 u-items-end">
-    @Html.AntiForgeryToken()
-    <div class="form-group">
-      <label class="form-label">Tên đăng nhập</label>
-      <input type="text" name="username" class="form-input" required />
-    </div>
-    <div class="form-group">
-      <label class="form-label">Email</label>
-      <input type="email" name="email" class="form-input" required />
-    </div>
-    <div class="form-group">
-      <label class="form-label">Tên hiển thị</label>
-      <input type="text" name="fullName" class="form-input" />
-    </div>
+<div class="accounts-page">
+  <header class="page-head">
     <div>
-      <button type="submit" class="btn btn-primary">Tạo mới</button>
+      <h1 class="page-title">Accounts</h1>
+      <p class="page-sub">@DisplayFormat.Plural(Model.Count, "operator account") · @active active. Each account sees only its own devices and content.</p>
     </div>
-  </form>
-    <p class="text-sm text-muted u-mt-075">Hệ thống tạo mật khẩu tạm thời ngẫu nhiên và chỉ hiển thị một lần.</p>
+    <div class="page-head__actions">
+      <button type="button" class="btn btn--primary" data-modal-open="createUserModal"><i class="bi bi-person-plus" aria-hidden="true"></i>New account</button>
+    </div>
+  </header>
+
+  @if (!string.IsNullOrWhiteSpace(tempPassword))
+  {
+    <section class="callout" role="status" aria-labelledby="tempPasswordTitle">
+      <span class="callout__icon" aria-hidden="true"><i class="bi bi-key"></i></span>
+      <div class="callout__body">
+        <h2 class="callout__title" id="tempPasswordTitle">Temporary password for @tempPasswordFor</h2>
+        <p class="muted">Copy it now and share it securely. It won't be shown again. They can change it under Account and password after signing in.</p>
+        <div class="secret">
+          <code class="secret__value" id="tempPasswordValue">@tempPassword</code>
+          <button type="button" class="btn btn--secondary btn--sm" data-copy-target="tempPasswordValue"><i class="bi bi-copy" aria-hidden="true"></i>Copy</button>
+        </div>
+      </div>
+    </section>
+  }
+
+  @if (!Model.Any())
+  {
+    <section class="card">
+      <div class="empty">
+        <div class="empty__icon"><i class="bi bi-people" aria-hidden="true"></i></div>
+        <p class="empty__title">No accounts yet</p>
+        <p class="empty__text">Create an account for each operator who manages screens. They get a temporary password to sign in with.</p>
+        <button type="button" class="btn btn--primary" data-modal-open="createUserModal"><i class="bi bi-person-plus" aria-hidden="true"></i>New account</button>
+      </div>
+    </section>
+  }
+  else
+  {
+    <section class="card table-card">
+      <table class="table accounts-table">
+        <thead>
+          <tr>
+            <th scope="col">Account</th>
+            <th scope="col">Email</th>
+            <th scope="col">Status</th>
+            <th scope="col">Created</th>
+            <th scope="col"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var user in Model)
+          {
+            var initial = string.IsNullOrWhiteSpace(user.FullName) ? user.Username.Substring(0, 1).ToUpperInvariant() : user.FullName.Trim().Substring(0, 1).ToUpperInvariant();
+            <tr class="@(user.IsActive ? "" : "is-muted")">
+              <td data-label="Account">
+                <span class="person">
+                  <span class="avatar" aria-hidden="true">@initial</span>
+                  <span class="person__text"><strong class="truncate">@(string.IsNullOrWhiteSpace(user.FullName) ? user.Username : user.FullName)</strong><span class="muted truncate">@user.Username</span></span>
+                </span>
+              </td>
+              <td data-label="Email" class="ink-2"><span class="truncate">@user.Email</span></td>
+              <td data-label="Status"><span class="badge @(user.IsActive ? "badge--ok" : "")"><span class="dot" aria-hidden="true"></span>@(user.IsActive ? "Active" : "Deactivated")</span></td>
+              <td data-label="Created" class="muted nowrap">@DisplayFormat.Date(user.CreatedAt)</td>
+              <td class="cell-actions">
+                <div class="row-actions">
+                  <button type="button" class="btn btn--secondary btn--sm" data-edit-user data-user-id="@user.Id" data-username="@user.Username" data-email="@user.Email" data-full-name="@user.FullName">Edit</button>
+                  <div class="menu-wrap">
+                    <button type="button" class="btn btn--ghost btn--sm btn--icon" data-menu-toggle aria-expanded="false" aria-controls="userMenu-@user.Id" aria-label="More actions for @user.Username"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
+                    <div class="menu" id="userMenu-@user.Id">
+                      <form method="post" action="/admin/users/reset-password">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="userId" value="@user.Id" />
+                        <button type="submit" class="menu__item" data-confirm="Reset the password for @user.Username?" data-confirm-detail="Their current password stops working. You'll see a new temporary password once." data-confirm-action="Reset password"><i class="bi bi-key" aria-hidden="true"></i>Reset password</button>
+                      </form>
+                      <div class="menu__sep"></div>
+                      <form method="post" action="/admin/users/toggle-active">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="userId" value="@user.Id" />
+                        @if (user.IsActive)
+                        {
+                          <button type="submit" class="menu__item menu__item--danger" data-confirm="Deactivate @user.Username?" data-confirm-detail="They can't sign in until you activate the account again. Their devices keep playing their schedules." data-confirm-action="Deactivate"><i class="bi bi-person-slash" aria-hidden="true"></i>Deactivate</button>
+                        }
+                        else
+                        {
+                          <button type="submit" class="menu__item"><i class="bi bi-person-check" aria-hidden="true"></i>Activate</button>
+                        }
+                      </form>
+                    </div>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
 </div>
 
-@if (!Model.Any())
-{
-  <div class="empty-state">
-    <div class="u-empty-icon-lg">👥</div>
-    <p>Chưa có tài khoản nào</p>
-  </div>
-}
-else
-{
-  <div class="table-wrapper">
-    <table class="table">
-      <thead>
-        <tr>
-      <th>Tên đăng nhập</th>
-          <th>Email</th>
-          <th>Tên</th>
-          <th>Vai trò</th>
-      <th>Ngày tạo</th>
-          <th>Hành động</th>
-        </tr>
-      </thead>
-      <tbody>
-        @foreach (var user in Model)
-        {
-          <tr>
-            <td>@user.Username</td>
-            <td>@user.Email</td>
-            <td>@user.FullName</td>
-            <td>
-              <span class="badge @(user.IsActive ? "badge-primary" : "badge-danger")">@(user.IsActive ? "Hoạt động" : "Vô hiệu hóa")</span>
-            </td>
-            <td class="text-muted">@user.CreatedAt.ToString("yyyy-MM-dd")</td>
-            <td>
-              <div class="action-buttons">
-                <button class="action-btn" onclick="showEditModal(@user.Id, '@user.Username', '@user.Email', '@user.FullName')">✏️</button>
-                <form method="post" action="/admin/users/reset-password">
-                  @Html.AntiForgeryToken()
-                  <input type="hidden" name="userId" value="@user.Id" />
-                  <button type="submit" class="action-btn" onclick="return confirm('Tạo mật khẩu tạm thời mới cho @user.Username?')">🔑</button>
-                </form>
-                <form method="post" action="/admin/users/toggle-active">
-                  @Html.AntiForgeryToken()
-                  <input type="hidden" name="userId" value="@user.Id" />
-                  <button type="submit" class="action-btn @(user.IsActive ? "action-btn-danger" : "")" onclick="return confirm('@(user.IsActive ? "Vô hiệu hóa" : "Kích hoạt") tài khoản @user.Username?')">@(user.IsActive ? "⛔" : "✅")</button>
-                </form>
-              </div>
-            </td>
-          </tr>
-        }
-      </tbody>
-    </table>
-  </div>
-}
-
-<div class="modal-overlay u-hidden" id="editModal">
-  <div class="modal">
-    <div class="modal-header">
-      <h3 class="modal-title">Sửa tài khoản</h3>
-      <button class="modal-close" onclick="hideEditModal()">&times;</button>
+<div class="modal" id="createUserModal" hidden role="dialog" aria-modal="true" aria-labelledby="createUserTitle">
+  <div class="modal__scrim" data-modal-close></div>
+  <div class="modal__panel">
+    <div class="modal__head">
+      <span class="modal__icon"><i class="bi bi-person-plus" aria-hidden="true"></i></span>
+      <div>
+        <h2 class="modal__title" id="createUserTitle">New account</h2>
+        <p class="modal__sub">We generate a temporary password and show it to you once.</p>
+      </div>
+      <button type="button" class="btn btn--ghost btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
     </div>
-    <form method="post" action="/admin/users/update">
+    <form method="post" action="/admin/users/create">
       @Html.AntiForgeryToken()
-      <input type="hidden" name="userId" id="editUserId" />
-      <div class="form-group">
-        <label class="form-label">Tên đăng nhập</label>
-        <input type="text" name="username" id="editUsername" class="form-input" required />
+      <div class="modal__body form-stack">
+        <div class="field">
+          <label class="field__label" for="createUsername">Username</label>
+          <input class="input" id="createUsername" type="text" name="username" autocomplete="off" required autofocus />
+          <p class="field__hint">Used to sign in. An email address works well.</p>
+        </div>
+        <div class="field">
+          <label class="field__label" for="createEmail">Email</label>
+          <input class="input" id="createEmail" type="email" name="email" autocomplete="off" required />
+        </div>
+        <div class="field">
+          <label class="field__label" for="createFullName">Display name <span class="muted">(optional)</span></label>
+          <input class="input" id="createFullName" type="text" name="fullName" autocomplete="off" />
+        </div>
       </div>
-      <div class="form-group">
-        <label class="form-label">Email</label>
-        <input type="email" name="email" id="editEmail" class="form-input" required />
-      </div>
-      <div class="form-group">
-        <label class="form-label">Tên hiển thị</label>
-        <input type="text" name="fullName" id="editFullName" class="form-input" />
-      </div>
-      <div class="flex gap-2 u-mt-125">
-        <button type="button" class="btn btn-secondary flex-1" onclick="hideEditModal()">Hủy</button>
-        <button type="submit" class="btn btn-primary flex-1">Lưu thay đổi</button>
+      <div class="modal__foot">
+        <button type="button" class="btn btn--secondary" data-modal-close>Cancel</button>
+        <button type="submit" class="btn btn--primary">Create account</button>
       </div>
     </form>
   </div>
 </div>
 
-<script>
-  function showEditModal(id, username, email, fullName) {
-    document.getElementById('editUserId').value = id;
-    document.getElementById('editUsername').value = username || '';
-    document.getElementById('editEmail').value = email || '';
-    document.getElementById('editFullName').value = fullName || '';
-    document.getElementById('editModal').style.display = 'flex';
-  }
+<div class="modal" id="editModal" hidden role="dialog" aria-modal="true" aria-labelledby="editUserTitle">
+  <div class="modal__scrim" data-modal-close></div>
+  <div class="modal__panel">
+    <div class="modal__head">
+      <span class="modal__icon"><i class="bi bi-person" aria-hidden="true"></i></span>
+      <div>
+        <h2 class="modal__title" id="editUserTitle">Edit account</h2>
+        <p class="modal__sub">Changing the username changes how they sign in.</p>
+      </div>
+      <button type="button" class="btn btn--ghost btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    </div>
+    <form method="post" action="/admin/users/update">
+      @Html.AntiForgeryToken()
+      <input type="hidden" name="userId" id="editUserId" />
+      <div class="modal__body form-stack">
+        <div class="field">
+          <label class="field__label" for="editUsername">Username</label>
+          <input class="input" type="text" name="username" id="editUsername" required />
+        </div>
+        <div class="field">
+          <label class="field__label" for="editEmail">Email</label>
+          <input class="input" type="email" name="email" id="editEmail" required />
+        </div>
+        <div class="field">
+          <label class="field__label" for="editFullName">Display name <span class="muted">(optional)</span></label>
+          <input class="input" type="text" name="fullName" id="editFullName" />
+        </div>
+      </div>
+      <div class="modal__foot">
+        <button type="button" class="btn btn--secondary" data-modal-close>Cancel</button>
+        <button type="submit" class="btn btn--primary">Save changes</button>
+      </div>
+    </form>
+  </div>
+</div>
 
-  function hideEditModal() {
-    document.getElementById('editModal').style.display = 'none';
-  }
+@section Scripts {
+<script>
+  document.addEventListener("click", function (e) {
+    var edit = e.target.closest("[data-edit-user]");
+    if (edit) {
+      document.getElementById("editUserId").value = edit.dataset.userId;
+      document.getElementById("editUsername").value = edit.dataset.username || "";
+      document.getElementById("editEmail").value = edit.dataset.email || "";
+      document.getElementById("editFullName").value = edit.dataset.fullName || "";
+      VendAD.openModal("editModal", edit);
+      return;
+    }
+    var copy = e.target.closest("[data-copy-target]");
+    if (copy) {
+      var text = document.getElementById(copy.dataset.copyTarget).textContent;
+      navigator.clipboard.writeText(text)
+        .then(function () { window.showToast("Copied to the clipboard.", "success"); })
+        .catch(function () { window.showToast("Couldn't copy. Select the text and copy it by hand.", "error"); });
+    }
+  });
 </script>
+}

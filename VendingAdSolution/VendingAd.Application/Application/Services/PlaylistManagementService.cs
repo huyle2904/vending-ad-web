@@ -40,7 +40,7 @@ public class PlaylistManagementService : IPlaylistManagementService
     public async Task<PlaylistActionResult> CreateTemplateAsync(string name, int userId)
     {
         if (string.IsNullOrWhiteSpace(name))
-            return new PlaylistActionResult { Success = false, Message = "Tên danh sách phát là bắt buộc" };
+            return new PlaylistActionResult { Success = false, Message = "Give the playlist a name." };
 
         var now = _timeService.UtcNow;
         await _playlists.AddAsync(new Playlist
@@ -52,7 +52,7 @@ public class PlaylistManagementService : IPlaylistManagementService
         });
 
         await _playlists.SaveChangesAsync();
-        return new PlaylistActionResult { Success = true, Message = "Đã tạo danh sách phát" };
+        return new PlaylistActionResult { Success = true, Message = "Playlist created. Add videos to it next." };
     }
 
     public Task<Playlist?> GetPlaylistForUserAsync(int playlistId, int userId)
@@ -85,7 +85,7 @@ public class PlaylistManagementService : IPlaylistManagementService
     {
         var playlist = await _playlists.Query().FirstOrDefaultAsync(p => p.Id == playlistId && p.UserId == userId);
         if (playlist == null)
-            return new PlaylistActionResult { Success = false, Message = "Không tìm thấy danh sách phát" };
+            return new PlaylistActionResult { Success = false, Message = "That playlist no longer exists." };
 
         var ids = mediaIds.Distinct().ToList();
         if (!ids.Any())
@@ -97,7 +97,7 @@ public class PlaylistManagementService : IPlaylistManagementService
             .ToListAsync();
 
         if (validMediaIds.Count != ids.Count)
-            return new PlaylistActionResult { Success = false, Message = "Video đã chọn không hợp lệ" };
+            return new PlaylistActionResult { Success = false, Message = "One of the selected videos is no longer available." };
 
         var nextOrder = await _playlistItems.Query()
             .Where(i => i.PlaylistId == playlistId)
@@ -146,16 +146,16 @@ public class PlaylistManagementService : IPlaylistManagementService
             .FirstOrDefaultAsync(p => p.Id == request.PlaylistId && p.UserId == userId);
 
         if (playlist == null)
-            return new PlaylistActionResult { Success = false, Message = "Không tìm thấy danh sách phát" };
+            return new PlaylistActionResult { Success = false, Message = "That playlist no longer exists." };
 
         if (string.IsNullOrWhiteSpace(request.Name))
-            return new PlaylistActionResult { Success = false, Message = "Tên danh sách phát là bắt buộc" };
+            return new PlaylistActionResult { Success = false, Message = "Give the playlist a name." };
 
         playlist.Name = request.Name.Trim();
         playlist.IsActive = request.IsActive;
 
         await _playlists.SaveChangesAsync();
-        return new PlaylistActionResult { Success = true, Message = "Đã cập nhật danh sách phát" };
+        return new PlaylistActionResult { Success = true, Message = "Playlist saved." };
     }
 
     public async Task<bool> DeletePlaylistAsync(int playlistId, int userId)

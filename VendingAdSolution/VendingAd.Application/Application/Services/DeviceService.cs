@@ -83,7 +83,7 @@ public class DeviceService : IDeviceService
                 return candidate;
         }
 
-        throw new InvalidOperationException("Không thể tạo mã thiết bị. Vui lòng thử lại.");
+        throw new InvalidOperationException("Couldn't generate a device code. Try again.");
     }
 
     public async Task<string> GenerateClaimCodeAsync()
@@ -96,14 +96,14 @@ public class DeviceService : IDeviceService
                 return code;
         }
 
-        throw new InvalidOperationException("Không thể tạo mã liên kết thiết bị. Vui lòng thử lại.");
+        throw new InvalidOperationException("Couldn't generate a pairing code. Try again.");
     }
 
     public async Task<DeviceClaimResult> ClaimAsync(string claimCode, int userId, DateTime utcNow)
     {
         var normalizedCode = claimCode.Trim();
         if (!Regex.IsMatch(normalizedCode, "^\\d{6}$"))
-            return new DeviceClaimResult { Success = false, Message = "Mã liên kết phải gồm đúng 6 chữ số." };
+            return new DeviceClaimResult { Success = false, Message = "The pairing code is 6 digits." };
 
         var updated = await _devices.Query()
             .Where(d => d.ClaimCode == normalizedCode && d.UserId == null && d.IsActive)
@@ -113,9 +113,9 @@ public class DeviceService : IDeviceService
                 .SetProperty(d => d.ClaimCode, (string?)null));
 
         if (updated == 0)
-            return new DeviceClaimResult { Success = false, Message = "Mã liên kết không hợp lệ hoặc đã được sử dụng." };
+            return new DeviceClaimResult { Success = false, Message = "That pairing code isn't valid or was already used. Check the code on the device screen." };
 
-        return new DeviceClaimResult { Success = true, Message = "Đã thêm thiết bị vào tài khoản của bạn." };
+        return new DeviceClaimResult { Success = true, Message = "Device paired. It picks up its schedule at the next check-in." };
     }
 
     public async Task<DeviceClaimResult> UnassignFromUserAsync(int deviceId, int userId, DateTime utcNow)
@@ -125,7 +125,7 @@ public class DeviceService : IDeviceService
             .FirstOrDefaultAsync(d => d.Id == deviceId && d.UserId == userId);
 
         if (device == null)
-            return new DeviceClaimResult { Success = false, Message = "Không tìm thấy thiết bị." };
+            return new DeviceClaimResult { Success = false, Message = "That device no longer exists." };
 
         device.UserId = null;
         device.ClaimedAt = null;
@@ -139,7 +139,7 @@ public class DeviceService : IDeviceService
 
         await _devices.SaveChangesAsync();
 
-        return new DeviceClaimResult { Success = true, Message = "Đã hủy liên kết thiết bị." };
+        return new DeviceClaimResult { Success = true, Message = "Device removed from your fleet." };
     }
 
     public Task AddAsync(Device device) => _devices.AddAsync(device);
@@ -149,7 +149,7 @@ public class DeviceService : IDeviceService
     private static string NormalizeDeviceName(string deviceName)
     {
         if (string.IsNullOrWhiteSpace(deviceName))
-            throw new ArgumentException("Tên thiết bị là bắt buộc.", nameof(deviceName));
+            throw new ArgumentException("A device name is required.", nameof(deviceName));
 
         return Regex.Replace(deviceName.Trim(), "\\s+", " ");
     }

@@ -1,1272 +1,648 @@
- @model List<PlaybackSchedule>
+@using VendingAdSystem.Helpers
+@model List<PlaybackSchedule>
 @{
     var devices = (List<Device>)ViewBag.Devices;
     var playlists = (List<Playlist>)ViewBag.Playlists;
     var medias = (List<Media>)ViewBag.Medias;
     var scheduleDraftJson = ViewBag.ScheduleDraftJson as string ?? string.Empty;
-    var vietnamNow = DateTime.UtcNow.AddHours(7);
-    const string videoPlaceholder = "/images/video-placeholder.svg";
-    ViewData["Title"] = "Lịch phát";
-    string DateRangeText(PlaybackSchedule s) => s.StartDate.AddHours(7).ToString("dd/MM/yyyy") == s.EndDate.AddHours(7).ToString("dd/MM/yyyy") ? s.StartDate.AddHours(7).ToString("dd/MM/yyyy") : $"{s.StartDate.AddHours(7):dd/MM/yyyy} - {s.EndDate.AddHours(7):dd/MM/yyyy}";
-    string TimeRangeText(PlaybackSchedule s) => $"{s.StartTime:hh\\:mm} - {s.EndTime:hh\\:mm}";
-    DateTime LocalScheduleStart(PlaybackSchedule s) => s.StartDate.AddHours(7).Date.Add(s.StartTime);
-    DateTime LocalScheduleEnd(PlaybackSchedule s) => s.EndDate.AddHours(7).Date.Add(s.EndTime);
+    var utcNow = DateTime.UtcNow;
+    const string placeholder = "/images/video-placeholder.svg";
+    ViewData["Title"] = "Schedules";
+
+    var statuses = Model.ToDictionary(s => s.Id, s => DisplayFormat.Status(s, utcNow));
+    var rank = new Dictionary<string, int> { ["onair"] = 0, ["waiting"] = 1, ["upcoming"] = 2, ["paused"] = 3, ["ended"] = 4 };
+    // On air first, then by when they next start; ended last, most recent first.
+    var ordered = Model
+        .OrderBy(s => rank[statuses[s.Id].Key])
+        .ThenBy(s => statuses[s.Id].Key == "ended" ? -s.EndDate.Ticks : s.StartDate.Ticks + s.StartTime.Ticks)
+        .ToList();
+    int CountOf(string key) => statuses.Values.Count(x => x.Key == key);
+    var onAir = CountOf("onair");
+    var upcomingCount = CountOf("upcoming") + CountOf("waiting");
+    string BadgeFor(string key) => key switch
+    {
+        "onair" => "badge--live",
+        "waiting" => "badge--ok",
+        "upcoming" => "badge--info",
+        "paused" => "badge--warn",
+        _ => ""
+    };
+    string ThumbOf(PlaybackSchedule s) => s.Items.OrderBy(i => i.OrderIndex).Select(i => i.Media?.ThumbnailUrl).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t)) ?? placeholder;
+    string MediaMeta(Media m) => m.MediaType == MediaType.YouTube ? "YouTube" : $"{DisplayFormat.Duration(m.DurationSeconds)} · {DisplayFormat.FileSize(m.FileSize)}";
 }
 
 <div class="schedules-page">
-  <div class="schedule-mode-grid schedule-mode-grid-modern u-mb-15">
-    <button type="button" class="schedule-mode-card card surface fx-card" onclick="openCreateSchedule('immediate')">
-      <span class="schedule-mode-icon"><i class="bi bi-play-fill"></i></span>
-      <span>
-        <strong>Phát nội dung ngay bây giờ</strong>
-        <small>Chọn nội dung, thiết bị và bắt đầu phát ngay lập tức.</small>
-      </span>
-    </button>
-    <button type="button" class="schedule-mode-card card surface fx-card" onclick="openCreateSchedule('schedule')">
-      <span class="schedule-mode-icon"><i class="bi bi-calendar-event"></i></span>
-      <span>
-        <strong>Tạo lịch phát mới</strong>
-        <small>Đặt ngày giờ và nội dung để tự động phát theo lịch.</small>
-      </span>
-    </button>
-  </div>
-<section class="schedule-create-panel u-hidden u-mb-15" id="createSchedulePanel">
-  <div class="schedule-builder-head">
-    <div class="schedule-builder-title">
-      <span class="schedule-builder-icon" id="createPanelIcon"><i class="bi bi-calendar-plus"></i></span>
-      <div>
-        <h3 id="createPanelTitle">Tạo schedule</h3>
-        <p id="createPanelDescription">Theo lịch</p>
-      </div>
+  <header class="page-head">
+    <div>
+      <h1 class="page-title">Schedules</h1>
+      <p class="page-sub">
+        @if (Model.Any())
+        {
+          <text>@DisplayFormat.Plural(Model.Count, "schedule") · @onAir on air now · @upcomingCount coming up</text>
+        }
+        else
+        {
+          <text>Decide what plays on which screen, and when.</text>
+        }
+      </p>
     </div>
-    <button type="button" class="icon-btn schedule-builder-close" onclick="closeCreateSchedule()" aria-label="Đóng"><i class="bi bi-x-lg"></i></button>
-  </div>
-
-  <form method="post" action="/portal/schedules/create" id="scheduleCreateForm" class="schedule-create-form">
-    @Html.AntiForgeryToken()
-    <input type="hidden" name="actionType" id="scheduleActionType" value="schedule" />
-    <input type="hidden" name="sourceTab" id="scheduleSourceTab" value="media" />
-    <input type="hidden" name="selectedSourcePlaylistId" id="selectedSourcePlaylistId" />
-
-    <div class="schedule-builder-grid">
-      <div class="schedule-builder-main">
-        <section class="schedule-builder-section schedule-info-section">
-          <div class="schedule-section-head">
-            <span><i class="bi bi-info-circle"></i></span>
-            <h4>Thông tin phát</h4>
-          </div>
-
-          <div class="form-group schedule-name-field">
-            <label class="form-label">Tên schedule</label>
-            <input class="form-input" name="Name" placeholder="VD: Quầy A - khung giờ trưa" required />
-          </div>
-
-          <div class="schedule-time-layout">
-            <div class="schedule-fieldset">
-              <div class="schedule-fieldset-head">
-                <strong><i class="bi bi-calendar3"></i>Khung ngày</strong>
-                <div class="schedule-preset-row">
-                  <button type="button" class="schedule-preset" onclick="setDateRange('today')">Hôm nay</button>
-                  <button type="button" class="schedule-preset" onclick="setDateRange('7d')">7 ngày</button>
-                  <button type="button" class="schedule-preset" onclick="setDateRange('30d')">30 ngày</button>
-                </div>
-              </div>
-              <div class="two-field-grid">
-                <div class="form-group">
-                  <label class="form-label">Bắt đầu</label>
-                  <input class="form-input" type="date" name="StartDate" id="startDate" required />
-                </div>
-                <div class="form-group">
-                  <label class="form-label">Kết thúc</label>
-                  <input class="form-input" type="date" name="EndDate" id="endDate" required />
-                </div>
-              </div>
-            </div>
-
-            <div class="schedule-fieldset">
-              <div class="schedule-fieldset-head">
-                <strong><i class="bi bi-clock"></i>Khung giờ</strong>
-                <div class="schedule-preset-row">
-                  <button type="button" class="schedule-preset" onclick="setTimeRange('all-day')">Cả ngày</button>
-                  <button type="button" class="schedule-preset" onclick="setTimeRange('morning')">Sáng</button>
-                  <button type="button" class="schedule-preset" onclick="setTimeRange('afternoon')">Chiều</button>
-                  <button type="button" class="schedule-preset" onclick="setTimeRange('evening')">Tối</button>
-                </div>
-              </div>
-              <div class="two-field-grid">
-                <div class="form-group">
-                  <label class="form-label">Bắt đầu</label>
-                  <input class="form-input" type="time" name="StartTime" id="startTime" required />
-                </div>
-                <div class="form-group">
-                  <label class="form-label">Kết thúc</label>
-                  <input class="form-input" type="time" name="EndTime" id="endTime" required />
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section class="schedule-builder-section schedule-source-section">
-          <div class="schedule-section-head schedule-section-head-split">
-            <div>
-              <span><i class="bi bi-collection-play"></i></span>
-              <h4>Nguồn video</h4>
-            </div>
-            <div class="source-tabs">
-              <button type="button" class="source-tab active" id="mediaTabBtn" onclick="switchSourceTab('media')"><i class="bi bi-film"></i>Video từ kho</button>
-              <button type="button" class="source-tab" id="playlistTabBtn" onclick="switchSourceTab('playlist')"><i class="bi bi-card-checklist"></i>Danh sách phát</button>
-            </div>
-          </div>
-
-          <div id="mediaSourcePanel" class="source-panel">
-            <div class="schedule-select-panel schedule-media-panel">
-              @foreach (var m in medias)
-              {
-                <label class="schedule-select-item">
-                  <input type="checkbox" name="MediaIds" value="@m.Id" data-source="media" />
-                  <span class="schedule-select-icon"><i class="bi bi-play-btn"></i></span>
-                  <div>
-                    <div class="schedule-select-title">@m.FileName</div>
-                    <div class="schedule-select-subtitle">@((m.FileSize / 1024 / 1024).ToString()) MB</div>
-                  </div>
-                </label>
-              }
-            </div>
-          </div>
-
-          <div id="playlistSourcePanel" class="source-panel u-hidden">
-            <input type="hidden" id="playlistSelect" />
-            <div class="playlist-choice-grid">
-              @foreach (var p in playlists)
-              {
-                var items = p.Items.OrderBy(i => i.OrderIndex).ToList();
-                <button type="button" class="playlist-choice" data-playlist-id="@p.Id" onclick="selectPlaylistSource(@p.Id)">
-                  <strong>@p.Name</strong>
-                  <span>@items.Count video(s)</span>
-                </button>
-              }
-            </div>
-
-            <div class="playlist-preview" id="playlistPreviewEmpty">
-              Chọn playlist để xem nội dung.
-            </div>
-
-            @foreach (var p in playlists)
-            {
-              var items = p.Items.OrderBy(i => i.OrderIndex).ToList();
-              <div class="playlist-preview-list u-hidden" id="playlistPreview-@p.Id" data-playlist-id="@p.Id">
-                @foreach (var item in items)
-                {
-                  <div class="playlist-preview-item" draggable="true" data-media-id="@item.MediaId">
-                    <span class="drag-handle"><i class="bi bi-grip-vertical"></i></span>
-                    <span class="playlist-preview-order">@(item.OrderIndex + 1)</span>
-                    <div>
-                      <div class="schedule-select-title">@item.Media.FileName</div>
-                      <div class="schedule-select-subtitle">@((item.Media.FileSize / 1024 / 1024).ToString()) MB</div>
-                    </div>
-                  </div>
-                }
-              </div>
-            }
-          </div>
-        </section>
-      </div>
-
-      <aside class="schedule-builder-side">
-        <section class="schedule-builder-section schedule-device-section">
-          <div class="schedule-section-head schedule-section-head-split">
-            <div>
-              <span><i class="bi bi-display"></i></span>
-              <h4>Thiết bị phát</h4>
-            </div>
-            <strong class="schedule-count-chip">@devices.Count</strong>
-          </div>
-
-          <div class="schedule-select-panel schedule-device-panel">
-            @foreach (var d in devices)
-            {
-              <label class="schedule-select-item">
-                <input type="checkbox" name="DeviceIds" value="@d.Id" />
-                <span class="schedule-select-icon"><i class="bi bi-display"></i></span>
-                <div>
-                  <div class="schedule-select-title">@d.DeviceCode</div>
-                  <div class="schedule-select-subtitle">@((d.Location ?? "Chưa có vị trí"))</div>
-                </div>
-              </label>
-            }
-          </div>
-        </section>
-
-        <div class="schedule-builder-actions">
-          <button class="btn btn-primary fx-btn schedule-submit-btn" type="submit" id="scheduleSubmitBtn"><i class="bi bi-calendar-check"></i>Lên lịch</button>
-        </div>
-      </aside>
+    <div class="page-head__actions">
+      <button type="button" class="btn btn--secondary" data-create-mode="immediate" onclick="openCreateSchedule('immediate')"><i class="bi bi-lightning-charge" aria-hidden="true"></i>Play now</button>
+      <button type="button" class="btn btn--primary" data-create-mode="schedule" onclick="openCreateSchedule('schedule')"><i class="bi bi-plus-lg" aria-hidden="true"></i>New schedule</button>
     </div>
-  </form>
-</section>
+  </header>
 
 @if (!Model.Any())
 {
-  <div class="schedule-empty-state">
-    <div class="schedule-empty-icon"><i class="bi bi-calendar3"></i><span>31</span></div>
-    <h2>Chưa có lịch phát nào</h2>
-    <p>Tạo lịch phát để lên lịch phát nội dung cho thiết bị.</p>
-    <div class="schedule-empty-actions">
-      <button class="btn btn-primary fx-btn" type="button" onclick="openCreateSchedule('immediate')">Phát ngay</button>
-      <button class="btn btn-secondary fx-soft" type="button" onclick="openCreateSchedule('schedule')">Tạo lịch phát</button>
+  <section class="card">
+    <div class="empty empty--hero">
+      <div class="empty__icon"><i class="bi bi-calendar-week" aria-hidden="true"></i></div>
+      <p class="empty__title">No schedules yet</p>
+      <p class="empty__text">A schedule plays a set of videos or a playlist on the devices you pick, every day between two times. Use Play now to put something on screen straight away.</p>
+      <div class="empty__actions">
+        <button type="button" class="btn btn--secondary" onclick="openCreateSchedule('immediate')"><i class="bi bi-lightning-charge" aria-hidden="true"></i>Play now</button>
+        <button type="button" class="btn btn--primary" onclick="openCreateSchedule('schedule')"><i class="bi bi-plus-lg" aria-hidden="true"></i>New schedule</button>
+      </div>
     </div>
-    <div class="schedule-tip-box">
-      <strong>Bạn có biết?</strong>
-      <span>Lịch phát có thể lặp lại theo ngày, tuần, tháng hoặc theo khung giờ cố định.</span>
-    </div>
-  </div>
+  </section>
 }
 else
 {
-  <div class="schedule-list-header">
-    <div>
-      <h2 class="section-title u-mb-025">Lịch phát hiện có</h2>
-      <p class="text-sm text-muted">Theo dõi trạng thái, thiết bị và nội dung của từng lịch phát.</p>
+  <div class="toolbar">
+    <div class="seg" role="group" aria-label="Filter schedules" data-schedule-filter>
+      <button type="button" class="seg__item" data-filter="all" aria-current="true">All <span class="seg__count">@Model.Count</span></button>
+      <button type="button" class="seg__item" data-filter="onair"><span class="dot dot--live" aria-hidden="true"></span>On air <span class="seg__count">@onAir</span></button>
+      <button type="button" class="seg__item" data-filter="upcoming">Coming up <span class="seg__count">@upcomingCount</span></button>
+      <button type="button" class="seg__item" data-filter="paused">Paused <span class="seg__count">@CountOf("paused")</span></button>
+      <button type="button" class="seg__item" data-filter="ended">Ended <span class="seg__count">@CountOf("ended")</span></button>
     </div>
-    <div class="schedule-count">@Model.Count schedule</div>
   </div>
 
-  <div class="schedule-list">
-    @foreach (var s in Model)
+  <ul class="sched-list">
+    @foreach (var s in ordered)
     {
-      var visibleDevices = s.Devices.OrderBy(x => x.Device.DeviceCode).Take(3).ToList();
-      var remainingDevices = Math.Max(0, s.Devices.Count - visibleDevices.Count);
-      var visibleItems = s.Items.OrderBy(i => i.OrderIndex).Take(3).ToList();
-      var remainingItems = Math.Max(0, s.Items.Count - visibleItems.Count);
-      var scheduleStart = LocalScheduleStart(s);
-      var scheduleEnd = LocalScheduleEnd(s);
-      var scheduleState = s.IsActive && vietnamNow >= scheduleStart && vietnamNow <= scheduleEnd
-        ? "playing"
-        : vietnamNow <= scheduleEnd
-          ? "upcoming"
-          : "past";
-      var scheduleStateLabel = scheduleState switch
-      {
-        "playing" => "Đang phát",
-        "upcoming" => "Chờ tới lịch phát",
-        _ => "Đã qua lịch phát"
-      };
-      var scheduleStateDetail = scheduleState switch
-      {
-        "playing" => s.IsImmediate ? "Phát ngay" : "Trong khung giờ",
-        "upcoming" => $"Bắt đầu {scheduleStart:dd/MM HH:mm}",
-        _ => $"Kết thúc {scheduleEnd:dd/MM HH:mm}"
-      };
-      var scheduleStateIcon = scheduleState switch
-      {
-        "playing" => "bi-broadcast-pin",
-        "upcoming" => "bi-hourglass-split",
-        _ => "bi-calendar-x"
-      };
-
-      <article class="schedule-live-card schedule-state-@scheduleState">
-        <div class="schedule-live-status">
-          <span class="schedule-status-dot"><i class="bi @scheduleStateIcon"></i></span>
-          <strong>@scheduleStateLabel</strong>
-          <small>@scheduleStateDetail</small>
+      var status = statuses[s.Id];
+      var deviceCodes = s.Devices.Select(d => d.Device.DeviceCode).OrderBy(c => c).ToList();
+      var filterKey = status.Key == "waiting" ? "upcoming" : status.Key;
+      <li class="sched schedule-live-card is-@status.Key" data-state="@filterKey">
+        <button type="button" class="sched__thumb thumb" data-modal-open="scheduleDetail-@s.Id" aria-label="Manage @s.Name">
+          <img src="@ThumbOf(s)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" />
+          <span class="sched__count">@DisplayFormat.Plural(s.Items.Count, "video")</span>
+        </button>
+        <div class="sched__main">
+          <div class="sched__status">
+            <span class="badge @BadgeFor(status.Key)">@if (status.Key == "onair") {<span class="dot pulse" aria-hidden="true"></span>}@status.Label</span>
+            <span class="muted">@status.Detail</span>
+          </div>
+          <h2 class="sched__name">@s.Name</h2>
+          <p class="sched__meta">
+            <span><i class="bi bi-clock" aria-hidden="true"></i>@DisplayFormat.TimeRange(s.StartTime, s.EndTime) daily</span>
+            <span><i class="bi bi-calendar3" aria-hidden="true"></i>@DisplayFormat.DateRange(s.StartDate, s.EndDate)</span>
+            @if (s.IsImmediate)
+            {
+              <span><i class="bi bi-lightning-charge" aria-hidden="true"></i>Played now</span>
+            }
+          </p>
+          <ul class="chips" aria-label="Devices">
+            @foreach (var code in deviceCodes.Take(4))
+            {
+              <li class="chip">@code</li>
+            }
+            @if (deviceCodes.Count > 4)
+            {
+              <li class="chip chip--muted">+@(deviceCodes.Count - 4) more</li>
+            }
+          </ul>
         </div>
-
-        <div class="schedule-live-body">
-          <div class="schedule-live-main-row">
-            <div class="schedule-live-title-block">
-              <div class="schedule-live-type">
-                <i class="bi @(s.IsImmediate ? "bi-lightning-charge" : "bi-calendar-event")"></i>
-                @(s.IsImmediate ? "Phát ngay" : "Lịch thường")
-              </div>
-              <h3>@s.Name</h3>
-            </div>
-
-            <div class="schedule-live-actions">
-              <button type="button" class="schedule-action-btn primary" onclick="openScheduleDetail(@s.Id)"><i class="bi bi-sliders"></i>Chi tiết</button>
-              <form method="post" action="/portal/schedules/toggle">
+        <div class="sched__actions">
+          <button type="button" class="btn btn--secondary btn--sm" data-modal-open="scheduleDetail-@s.Id">Manage</button>
+          <form method="post" action="/portal/schedules/toggle">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="scheduleId" value="@s.Id" />
+            <button type="submit" class="btn btn--ghost btn--sm"><i class="bi @(s.IsActive ? "bi-pause" : "bi-play")" aria-hidden="true"></i>@(s.IsActive ? "Pause" : "Resume")</button>
+          </form>
+          <div class="menu-wrap">
+            <button type="button" class="btn btn--ghost btn--sm btn--icon" data-menu-toggle aria-expanded="false" aria-controls="scheduleMenu-@s.Id" aria-label="More actions for @s.Name"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
+            <div class="menu" id="scheduleMenu-@s.Id">
+              <button type="button" class="menu__item" data-modal-open="scheduleDetail-@s.Id"><i class="bi bi-sliders" aria-hidden="true"></i>Manage videos</button>
+              <div class="menu__sep"></div>
+              <form method="post" action="/portal/schedules/delete">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="scheduleId" value="@s.Id" />
-                <button class="schedule-action-btn" type="submit"><i class="bi @(s.IsActive ? "bi-pause-fill" : "bi-play-fill")"></i>@(s.IsActive ? "Tắt" : "Bật")</button>
-              </form>
-              <form method="post" action="/portal/schedules/delete" onsubmit="return confirm('Xóa schedule?')">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="scheduleId" value="@s.Id" />
-                <button class="schedule-action-btn danger" type="submit"><i class="bi bi-trash"></i>Xóa</button>
+                <button type="submit" class="menu__item menu__item--danger" data-confirm="Delete “@s.Name”?" data-confirm-detail="The devices stop playing it at their next check-in." data-confirm-action="Delete schedule"><i class="bi bi-trash3" aria-hidden="true"></i>Delete schedule</button>
               </form>
             </div>
           </div>
-
-          <div class="schedule-live-facts">
-            <div class="schedule-fact">
-              <span><i class="bi bi-calendar3"></i></span>
-              <div><small>Ngày phát</small><strong>@DateRangeText(s)</strong></div>
-            </div>
-            <div class="schedule-fact">
-              <span><i class="bi bi-clock"></i></span>
-              <div><small>Khung giờ</small><strong>@TimeRangeText(s)</strong></div>
-            </div>
-            <div class="schedule-fact">
-              <span><i class="bi bi-display"></i></span>
-              <div><small>Thiết bị</small><strong>@s.Devices.Count thiết bị</strong></div>
-            </div>
-            <div class="schedule-fact">
-              <span><i class="bi bi-play-btn"></i></span>
-              <div><small>Nội dung</small><strong>@s.Items.Count video</strong></div>
-            </div>
-          </div>
-
-          <div class="schedule-live-preview">
-            <div class="schedule-preview-group">
-              <span class="schedule-preview-label">Thiết bị</span>
-              <div class="schedule-preview-chips">
-                @foreach (var device in visibleDevices)
-                {
-                  <span class="schedule-preview-chip">@device.Device.DeviceCode</span>
-                }
-                @if (remainingDevices > 0)
-                {
-                  <span class="schedule-preview-chip muted">+@remainingDevices</span>
-                }
-              </div>
-            </div>
-
-            <div class="schedule-preview-group">
-              <span class="schedule-preview-label">Video</span>
-              <div class="schedule-preview-chips">
-                @foreach (var item in visibleItems)
-                {
-                  <span class="schedule-preview-chip">@item.Media.FileName</span>
-                }
-                @if (remainingItems > 0)
-                {
-                  <span class="schedule-preview-chip muted">+@remainingItems</span>
-                }
-              </div>
-            </div>
-          </div>
         </div>
-      </article>
+      </li>
+    }
+  </ul>
+  <div class="empty empty--compact" data-filter-empty hidden>
+    <p class="empty__title">Nothing here</p>
+    <p class="empty__text">No schedule matches this filter.</p>
+  </div>
 
-      <div class="modal-overlay u-hidden" id="scheduleDetail-@s.Id">
-        <div class="modal modal-wide detail-modal schedule-detail-modal">
-          <div class="detail-modal-header">
-            <div class="detail-title-group">
-              <span class="detail-title-icon schedule"><i class="bi bi-calendar2-week"></i></span>
-              <div>
-                <div class="modal-title">@s.Name</div>
-                <p class="detail-subtitle">Quản lý lịch phát, thiết bị và thứ tự video.</p>
-              </div>
-            </div>
-            <button class="modal-close" type="button" onclick="closeScheduleDetail(@s.Id)" aria-label="Đóng"><i class="bi bi-x-lg"></i></button>
+  @foreach (var s in Model)
+  {
+    var status = statuses[s.Id];
+    var items = s.Items.OrderBy(i => i.OrderIndex).ToList();
+    <div class="modal" id="scheduleDetail-@s.Id" hidden role="dialog" aria-modal="true" aria-labelledby="scheduleDetailTitle-@s.Id">
+      <div class="modal__scrim" data-modal-close></div>
+      <div class="modal__panel modal__panel--wide">
+        <div class="modal__head">
+          <div>
+            <p class="modal__eyebrow"><span class="badge @BadgeFor(status.Key)">@status.Label</span> <span class="muted">@status.Detail</span></p>
+            <h2 class="modal__title" id="scheduleDetailTitle-@s.Id">@s.Name</h2>
           </div>
-          <div class="modal-body">
-            <div class="detail-summary-grid">
-              <section class="detail-panel">
-                <div class="detail-panel-head">
-                  <span><i class="bi bi-info-circle"></i></span>
-                  <h3>Thông tin phát</h3>
-                </div>
-                <div class="detail-fact-list">
-                  <div class="detail-fact"><span>Trạng thái</span><strong class="detail-status @(s.IsActive ? "active" : "muted")">@(s.IsActive ? "Đang hoạt động" : "Đã tắt")</strong></div>
-                  <div class="detail-fact"><span>Kiểu phát</span><strong>@(s.IsImmediate ? "Phát ngay" : "Theo lịch")</strong></div>
-                  <div class="detail-fact"><span>Khung ngày</span><strong>@DateRangeText(s)</strong></div>
-                  <div class="detail-fact"><span>Khung giờ</span><strong>@TimeRangeText(s)</strong></div>
-                </div>
-              </section>
-              <section class="detail-panel">
-                <div class="detail-panel-head">
-                  <span><i class="bi bi-display"></i></span>
-                  <h3>Thiết bị nhận lịch</h3>
-                </div>
-                <div class="detail-chip-row">
-                  @foreach (var d in s.Devices.OrderBy(x => x.Device.DeviceCode))
-                  {
-                    <span class="detail-chip"><i class="bi bi-pc-display"></i>@d.Device.DeviceCode</span>
-                  }
-                </div>
-              </section>
-            </div>
+          <button type="button" class="btn btn--ghost btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        </div>
+        <div class="modal__body">
+          <dl class="facts facts--4">
+            <div><dt>Daily window</dt><dd>@DisplayFormat.TimeRange(s.StartTime, s.EndTime)</dd></div>
+            <div><dt>Dates</dt><dd>@DisplayFormat.DateRange(s.StartDate, s.EndDate)</dd></div>
+            <div><dt>Type</dt><dd>@(s.IsImmediate ? "Played now" : "Scheduled")</dd></div>
+            <div><dt>Status</dt><dd>@(s.IsActive ? "Active" : "Paused")</dd></div>
+          </dl>
 
-            <section class="detail-panel detail-panel-wide u-mt-1">
-              <div class="detail-panel-head split">
-                <div>
-                  <span><i class="bi bi-collection-play"></i></span>
-                  <div>
-                    <h3>Video phát</h3>
-                    <p>Thêm, xóa, đổi thứ tự. Thiết bị đồng bộ sau 5 giây.</p>
-                  </div>
-                </div>
-              </div>
+          <h3 class="block-title">Devices <span class="muted">@s.Devices.Count</span></h3>
+          <ul class="chips">
+            @foreach (var d in s.Devices.OrderBy(x => x.Device.DeviceCode))
+            {
+              <li class="chip" title="@d.Device.Location">@d.Device.DeviceCode</li>
+            }
+          </ul>
 
-              <div class="schedule-item-toolbar">
-                <form method="post" action="/portal/schedules/add-item" class="schedule-add-item-form" data-schedule-add-item-form="true">
-                  @Html.AntiForgeryToken()
-                  <input type="hidden" name="scheduleId" value="@s.Id" />
-                  <div class="schedule-add-item-shell">
-                    <div class="schedule-add-item-field">
-                      <select class="form-input" name="mediaId" required onchange="updateScheduleAddPreview(this)">
-                        <option value="" data-thumbnail="@videoPlaceholder" data-name="Chọn video để thêm" data-size="">Chọn video để thêm</option>
-                        @foreach (var media in medias.OrderBy(m => m.FileName))
-                        {
-                          var mediaThumbnail = string.IsNullOrWhiteSpace(media.ThumbnailUrl) ? videoPlaceholder : media.ThumbnailUrl;
-                          <option value="@media.Id" data-thumbnail="@mediaThumbnail" data-name="@media.FileName" data-size="@((media.FileSize / 1024 / 1024).ToString()) MB">@media.FileName</option>
-                        }
-                      </select>
-                      <button type="submit" class="btn btn-primary fx-btn" data-schedule-add-submit><i class="bi bi-plus-lg"></i>Thêm</button>
-                    </div>
-
-                    <div class="schedule-add-item-preview is-empty" data-schedule-add-preview>
-                      <img src="@videoPlaceholder" alt="thumb" />
-                      <div class="schedule-add-item-preview-copy">
-                        <strong data-schedule-add-preview-name>Chọn video để xem thumbnail</strong>
-                        <p data-schedule-add-preview-note>Preview sẽ hiển thị ảnh, tên video và dung lượng để thao tác nhanh hơn.</p>
-                        <div class="schedule-add-item-meta">
-                          <span class="schedule-meta-chip" data-schedule-add-preview-size>Chưa chọn</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </form>
-              </div>
-
-              <div class="schedule-item-list u-mt-075">
-                @if (!s.Items.Any())
-                {
-                  <div class="schedule-item-empty">
-                    <i class="bi bi-film"></i>
-                    <span>Chưa có video nào trong lịch này.</span>
-                  </div>
-                }
-                else
-                {
-                  foreach (var item in s.Items.OrderBy(i => i.OrderIndex))
-                  {
-                    var itemThumbnail = string.IsNullOrWhiteSpace(item.Media.ThumbnailUrl) ? videoPlaceholder : item.Media.ThumbnailUrl;
-                    <article data-item-id="@item.Id" data-schedule-id="@s.Id" class="schedule-item-card schedule-item-row" draggable="true">
-                      <div class="schedule-item-order schedule-order-cell">
-                        <span class="schedule-item-handle"><i class="bi bi-grip-vertical"></i></span>
-                        <span class="schedule-order-label">#@(item.OrderIndex + 1)</span>
-                      </div>
-
-                      <img class="schedule-item-thumb" src="@itemThumbnail" onerror="this.onerror=null;this.src='@videoPlaceholder';" alt="thumb" />
-
-                      <div class="schedule-item-main">
-                        <div class="schedule-item-copy">
-                          <strong class="detail-media-name">@item.Media.FileName</strong>
-                          <span class="schedule-item-subtitle">Video quảng cáo trong lịch phát</span>
-                        </div>
-
-                        <div class="schedule-item-actions">
-                          <span class="detail-size-chip">@(item.Media.FileSize / 1024 / 1024) MB</span>
-                          <form method="post" action="/portal/schedules/remove-item" onsubmit="return confirm('Xóa video khỏi schedule?')">
-                            @Html.AntiForgeryToken()
-                            <input type="hidden" name="scheduleItemId" value="@item.Id" />
-                            <button type="submit" class="detail-danger-btn"><i class="bi bi-trash"></i>Xóa</button>
-                          </form>
-                        </div>
-                      </div>
-                    </article>
-                  }
-                }
-              </div>
-            </section>
+          <div class="block-head">
+            <h3 class="block-title">Videos <span class="muted">@items.Count</span></h3>
+            <p class="muted">Drag to change the order. Devices pick up changes at their next check-in.</p>
           </div>
+          @if (!items.Any())
+          {
+            <div class="empty empty--compact empty--boxed"><p class="empty__title">No videos in this schedule</p><p class="empty__text">Add one below.</p></div>
+          }
+          else
+          {
+            <ol class="order-list schedule-item-list">
+              @foreach (var item in items)
+              {
+                <li class="order-item schedule-item-row" draggable="true" data-item-id="@item.Id" data-schedule-id="@s.Id">
+                  <span class="order-item__handle" aria-hidden="true"><i class="bi bi-grip-vertical"></i></span>
+                  <span class="order-item__index schedule-order-label">@(item.OrderIndex + 1)</span>
+                  <span class="thumb order-item__thumb"><img src="@(string.IsNullOrWhiteSpace(item.Media.ThumbnailUrl) ? placeholder : item.Media.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
+                  <span class="order-item__text"><span class="truncate">@item.Media.FileName</span><span class="muted">@MediaMeta(item.Media)</span></span>
+                  <form method="post" action="/portal/schedules/remove-item">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="scheduleItemId" value="@item.Id" />
+                    <button type="submit" class="btn btn--ghost btn--sm btn--icon" aria-label="Remove @item.Media.FileName" data-confirm="Remove this video from “@s.Name”?" data-confirm-detail="@item.Media.FileName stays in your library." data-confirm-action="Remove video"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                  </form>
+                </li>
+              }
+            </ol>
+          }
+
+          <form method="post" action="/portal/schedules/add-item" class="add-row schedule-add-item-form">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="scheduleId" value="@s.Id" />
+            <span class="thumb add-row__thumb" data-add-preview><img src="@placeholder" alt="" /></span>
+            <label class="add-row__field">
+              <span class="sr-only">Video to add</span>
+              <select class="select" name="mediaId" required onchange="updateScheduleAddPreview(this)">
+                <option value="" data-thumbnail="@placeholder">Add a video from your library…</option>
+                @foreach (var media in medias.OrderBy(m => m.FileName))
+                {
+                  <option value="@media.Id" data-thumbnail="@(string.IsNullOrWhiteSpace(media.ThumbnailUrl) ? placeholder : media.ThumbnailUrl)">@media.FileName (@MediaMeta(media))</option>
+                }
+              </select>
+            </label>
+            <button type="submit" class="btn btn--primary" data-add-submit disabled><i class="bi bi-plus-lg" aria-hidden="true"></i>Add video</button>
+          </form>
+        </div>
+        <div class="modal__foot">
+          <button type="button" class="btn btn--secondary" data-modal-close>Done</button>
         </div>
       </div>
-    }
-  </div>
+    </div>
+  }
 }
-
-<style>
-  .schedule-mode-grid { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap:1rem; }
-  .schedule-mode-card { display:flex; align-items:center; gap:1rem; text-align:left; border:1px solid var(--border); cursor:pointer; transition: border-color .15s, transform .15s; }
-  .schedule-mode-card:hover { border-color: var(--primary); transform: translateY(-1px); }
-  .schedule-mode-card strong { display:block; color: var(--foreground); font-size: 1rem; }
-  .schedule-mode-card small { display:block; color: var(--muted-foreground); margin-top:.25rem; }
-  .schedule-mode-icon { width:42px; height:42px; border-radius: 999px; display:flex; align-items:center; justify-content:center; background: rgba(37, 99, 235, .1); color: var(--primary); font-weight:700; }
-  .schedule-create-panel { border:1px solid #dbe7f5; border-radius: 8px; background:#fff; box-shadow: 0 16px 40px rgba(15, 23, 42, .08); overflow:hidden; }
-  .schedule-builder-head { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding: 1rem 1.1rem; border-bottom:1px solid #e3ebf7; background:#f8fbff; }
-  .schedule-builder-title { display:flex; align-items:center; gap:.8rem; min-width:0; }
-  .schedule-builder-title h3 { margin:0; font-size:1rem; line-height:1.3; color:#0f172a; }
-  .schedule-builder-title p { margin:.2rem 0 0; color:#64748b; font-size:.82rem; }
-  .schedule-builder-icon { width:38px; height:38px; border-radius:8px; background:#2563eb; color:#fff; display:flex; align-items:center; justify-content:center; flex:0 0 auto; }
-  .schedule-builder-close { width:34px; height:34px; border-radius:8px; }
-  .schedule-create-form { display:block; }
-  .schedule-builder-grid { display:grid; grid-template-columns: minmax(0, 1.55fr) minmax(280px, .75fr); gap:1rem; padding:1rem; align-items:start; }
-  .schedule-builder-main { display:grid; gap:1rem; min-width:0; }
-  .schedule-builder-side { display:grid; gap:1rem; min-width:0; }
-  .schedule-builder-section { border:1px solid #dbe7f5; border-radius:8px; background:#fff; padding:1rem; min-width:0; }
-  .schedule-section-head { display:flex; align-items:center; gap:.55rem; margin-bottom:.85rem; }
-  .schedule-section-head > span, .schedule-section-head > div > span { width:28px; height:28px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; background:#eff6ff; color:#2563eb; flex:0 0 auto; }
-  .schedule-section-head h4 { margin:0; font-size:.95rem; color:#0f172a; }
-  .schedule-section-head-split { justify-content:space-between; gap:.75rem; flex-wrap:wrap; }
-  .schedule-section-head-split > div { display:flex; align-items:center; gap:.55rem; min-width:0; }
-  .schedule-name-field { margin-bottom:1rem; }
-  .schedule-time-layout { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap:1rem; }
-  .schedule-fieldset { border:1px solid #e3ebf7; border-radius:8px; background:#f8fbff; padding:.85rem; min-width:0; }
-  .schedule-fieldset-head { display:flex; align-items:flex-start; justify-content:space-between; gap:.75rem; margin-bottom:.75rem; flex-wrap:wrap; }
-  .schedule-fieldset-head strong { display:inline-flex; align-items:center; gap:.4rem; color:#0f172a; font-size:.86rem; }
-  .schedule-preset-row { display:flex; gap:.35rem; flex-wrap:wrap; }
-  .schedule-preset { border:1px solid #dbe7f5; background:#fff; color:#1e3a8a; border-radius:8px; padding:.34rem .55rem; font-size:.76rem; font-weight:700; cursor:pointer; line-height:1.1; }
-  .schedule-preset:hover { border-color:#2563eb; color:#1d4ed8; }
-  .two-field-grid { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap:.75rem; }
-  .schedule-select-panel { border:1px solid #e3ebf7; border-radius:8px; background:#f8fbff; padding:.55rem; overflow-y:auto; }
-  .schedule-device-panel { max-height: 390px; }
-  .schedule-media-panel { max-height: 300px; }
-  .schedule-select-item { display:grid; grid-template-columns: auto auto minmax(0, 1fr); align-items:flex-start; gap:.65rem; padding:.72rem; margin-bottom:.45rem; background:#fff; border:1px solid #dbe7f5; border-radius:8px; cursor:pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
-  .schedule-select-item:last-child { margin-bottom:0; }
-  .schedule-select-item:hover { border-color:#93c5fd; box-shadow:0 6px 18px rgba(37, 99, 235, .08); }
-  .schedule-select-item input { margin-top:.18rem; }
-  .schedule-select-icon { width:28px; height:28px; border-radius:8px; display:flex; align-items:center; justify-content:center; background:#eef2f7; color:#475569; }
-  .schedule-select-title { font-weight:700; color:#0f172a; overflow-wrap:anywhere; }
-  .schedule-select-subtitle { font-size:.75rem; color:#64748b; margin-top:.15rem; overflow-wrap:anywhere; }
-  .schedule-select-item:has(input:checked) { border-color:#2563eb; background:#eff6ff; box-shadow:0 8px 22px rgba(37, 99, 235, .12); }
-  .schedule-select-item:has(input:checked) .schedule-select-icon { background:#2563eb; color:#fff; }
-  .schedule-count-chip { min-width:28px; height:28px; padding:0 .55rem; border-radius:999px; display:inline-flex; align-items:center; justify-content:center; background:#eef2f7; color:#334155; font-size:.78rem; }
-  .source-tabs { display:inline-flex; gap:.25rem; background:#eef2f7; padding:.25rem; border-radius:8px; border:1px solid #dbe7f5; flex-wrap:wrap; }
-  .source-tab { border:0; background:transparent; color:#475569; padding:.44rem .68rem; border-radius:7px; cursor:pointer; font-weight:700; font-size:.8rem; display:inline-flex; align-items:center; gap:.38rem; white-space:nowrap; }
-  .source-tab.active { background:#fff; color:#2563eb; box-shadow:0 1px 3px rgba(15,23,42,.12); }
-  .source-panel { margin-top:.75rem; }
-  .playlist-choice-grid { display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:.65rem; }
-  .playlist-choice { text-align:left; border:1px solid #dbe7f5; border-radius:8px; background:#fff; padding:.78rem; cursor:pointer; min-width:0; }
-  .playlist-choice strong { display:block; color:#0f172a; overflow-wrap:anywhere; }
-  .playlist-choice span { display:block; color:#64748b; font-size:.75rem; margin-top:.2rem; }
-  .playlist-choice.active { border-color:#2563eb; background:#eff6ff; box-shadow:0 8px 22px rgba(37, 99, 235, .1); }
-  .playlist-preview { margin-top:.75rem; padding:.9rem; border:1px dashed #cbd5e1; border-radius:8px; color:#64748b; text-align:center; background:#f8fbff; }
-  .playlist-preview-list { margin-top:.75rem; display:grid; gap:.45rem; max-height:260px; overflow:auto; padding-right:.15rem; }
-  .playlist-preview-item { display:grid; grid-template-columns: auto auto minmax(0, 1fr); align-items:center; gap:.65rem; border:1px solid #dbe7f5; border-radius:8px; background:#fff; padding:.72rem; cursor:grab; }
-  .playlist-preview-item.dragging { opacity:.5; }
-  .drag-handle { color:#64748b; cursor:grab; display:flex; align-items:center; }
-  .playlist-preview-order { width:26px; height:26px; border-radius:8px; display:flex; align-items:center; justify-content:center; background:#eff6ff; color:#2563eb; font-size:.75rem; font-weight:800; }
-  .schedule-builder-actions { position:sticky; bottom:1rem; border:1px solid #dbe7f5; border-radius:8px; background:#f8fbff; padding:.75rem; box-shadow:0 12px 26px rgba(15, 23, 42, .08); }
-  .schedule-submit-btn { width:100%; justify-content:center; display:inline-flex; align-items:center; gap:.45rem; min-height:42px; }
-  .schedule-list-header { display:flex; align-items:flex-end; justify-content:space-between; gap:1rem; margin-bottom: .75rem; }
-  .schedule-count { font-size:.875rem; color: var(--muted-foreground); }
-  .schedule-list { display:grid; gap:.85rem; }
-  .schedule-live-card { display:grid; grid-template-columns: 136px minmax(0, 1fr); border:1px solid #dbe7f5; border-radius:8px; background:#fff; overflow:hidden; box-shadow:0 10px 28px rgba(15, 23, 42, .06); transition:border-color .15s, box-shadow .15s, transform .15s; }
-  .schedule-live-card:hover { border-color:#93c5fd; box-shadow:0 16px 34px rgba(15, 23, 42, .09); transform:translateY(-1px); }
-  .schedule-live-card.schedule-state-playing { border-color:#86efac; }
-  .schedule-live-card.schedule-state-upcoming { border-color:#bfdbfe; }
-  .schedule-live-card.schedule-state-past { border-color:#cbd5e1; opacity:.9; }
-  .schedule-live-status { display:flex; flex-direction:column; justify-content:center; gap:.25rem; padding:1rem; background:#f0fdf4; border-right:1px solid #dcfce7; color:#166534; }
-  .schedule-live-card.schedule-state-upcoming .schedule-live-status { background:#eff6ff; border-right-color:#dbeafe; color:#1d4ed8; }
-  .schedule-live-card.schedule-state-past .schedule-live-status { background:#f8fafc; border-right-color:#e2e8f0; color:#64748b; }
-  .schedule-status-dot { width:34px; height:34px; border-radius:999px; background:#22c55e; box-shadow:0 0 0 6px rgba(34,197,94,.14); margin-bottom:.55rem; display:flex; align-items:center; justify-content:center; color:#fff; }
-  .schedule-live-card.schedule-state-upcoming .schedule-status-dot { background:#2563eb; box-shadow:0 0 0 6px rgba(37,99,235,.13); }
-  .schedule-live-card.schedule-state-past .schedule-status-dot { background:#94a3b8; box-shadow:0 0 0 6px rgba(148,163,184,.14); }
-  .schedule-live-status strong { font-size:.9rem; line-height:1.25; }
-  .schedule-live-status small { color:currentColor; opacity:.72; font-weight:700; }
-  .schedule-live-body { padding:1rem; min-width:0; display:grid; gap:.85rem; }
-  .schedule-live-main-row { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; }
-  .schedule-live-title-block { min-width:0; }
-  .schedule-live-title-block h3 { margin:.18rem 0 0; color:#0f172a; font-size:1.05rem; line-height:1.25; overflow-wrap:anywhere; }
-  .schedule-live-type { display:inline-flex; align-items:center; gap:.35rem; color:#2563eb; font-weight:800; font-size:.76rem; text-transform:uppercase; }
-  .schedule-live-actions { display:flex; align-items:center; gap:.45rem; flex-wrap:wrap; justify-content:flex-end; flex:0 0 auto; }
-  .schedule-live-actions form { margin:0; }
-  .schedule-action-btn { border:1px solid #dbe7f5; background:#f8fafc; color:#334155; border-radius:8px; padding:.45rem .65rem; font-family:var(--font-sans); font-size:.78rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:.35rem; min-height:34px; letter-spacing:0; }
-  .schedule-action-btn:hover { border-color:#93c5fd; background:#eff6ff; color:#1d4ed8; }
-  .schedule-action-btn.primary { background:#eff6ff; border-color:#bfdbfe; color:#1d4ed8; }
-  .schedule-action-btn.danger:hover { border-color:#fecaca; background:#fef2f2; color:#dc2626; }
-  .schedule-live-facts { display:grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap:.65rem; }
-  .schedule-fact { display:grid; grid-template-columns:auto minmax(0, 1fr); align-items:center; gap:.55rem; border:1px solid #e3ebf7; border-radius:8px; background:#f8fbff; padding:.68rem; min-width:0; }
-  .schedule-fact > span { width:30px; height:30px; border-radius:8px; display:flex; align-items:center; justify-content:center; background:#eef2ff; color:#2563eb; }
-  .schedule-fact small { display:block; color:#64748b; font-size:.72rem; margin-bottom:.1rem; }
-  .schedule-fact strong { display:block; color:#0f172a; font-size:.82rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .schedule-live-preview { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap:.65rem; border-top:1px solid #edf2f7; padding-top:.85rem; }
-  .schedule-preview-group { min-width:0; }
-  .schedule-preview-label { display:block; color:#64748b; font-size:.72rem; font-weight:800; margin-bottom:.35rem; text-transform:uppercase; }
-  .schedule-preview-chips { display:flex; flex-wrap:wrap; gap:.35rem; min-width:0; }
-  .schedule-preview-chip { max-width: 190px; border:1px solid #dbe7f5; background:#fff; color:#334155; border-radius:999px; padding:.28rem .55rem; font-size:.76rem; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .schedule-preview-chip.muted { background:#f1f5f9; color:#64748b; }
-  .schedule-detail-modal .modal-body { max-height: 80vh; overflow-y: auto; overflow-x: hidden; }
-  .schedule-item-toolbar { display:flex; justify-content:space-between; gap:1rem; margin-top: 1rem; flex-wrap: wrap; }
-  .schedule-add-item-form { width:100%; }
-  .schedule-add-item-shell { display:grid; gap:.75rem; width:100%; }
-  .schedule-add-item-field { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:.65rem; align-items:center; }
-  .schedule-add-item-form select { min-width:0; width:100%; }
-  .schedule-add-item-preview { display:grid; grid-template-columns:112px minmax(0, 1fr); gap:.85rem; align-items:center; border:1px solid #dbe7f5; border-radius:10px; background:#f8fbff; padding:.75rem; }
-  .schedule-add-item-preview.is-empty { opacity:.9; }
-  .schedule-add-item-preview img { width:112px; height:63px; object-fit:cover; border-radius:8px; border:1px solid #dbe7f5; background:#fff; }
-  .schedule-add-item-preview-copy { min-width:0; }
-  .schedule-add-item-preview-copy strong { display:block; color:#0f172a; font-size:.9rem; line-height:1.3; }
-  .schedule-add-item-preview-copy p { margin:.3rem 0 0; color:#64748b; font-size:.78rem; }
-  .schedule-add-item-meta { display:flex; gap:.45rem; flex-wrap:wrap; margin-top:.55rem; }
-  .schedule-meta-chip { display:inline-flex; align-items:center; border-radius:999px; border:1px solid #dbe7f5; background:#fff; color:#334155; font-size:.74rem; font-weight:700; padding:.24rem .55rem; }
-  .schedule-item-list { display:grid; gap:.75rem; }
-  .schedule-item-empty { display:flex; align-items:center; justify-content:center; gap:.55rem; min-height:112px; border:1px dashed #cbd5e1; border-radius:10px; background:#f8fbff; color:#64748b; font-weight:600; }
-  .schedule-item-card { display:grid; grid-template-columns:auto 112px minmax(0, 1fr); align-items:center; gap:.85rem; border:1px solid #dbe7f5; border-radius:10px; background:#fff; padding:.78rem; cursor:grab; transition:border-color .15s, box-shadow .15s, transform .15s; }
-  .schedule-item-card:hover { border-color:#93c5fd; box-shadow:0 10px 24px rgba(37, 99, 235, .08); transform:translateY(-1px); }
-  .schedule-item-card.dragging { opacity:.5; }
-  .schedule-item-order { display:flex; flex-direction:column; align-items:center; gap:.4rem; min-width:46px; }
-  .schedule-order-cell { display:flex; }
-  .schedule-item-handle { width:32px; height:32px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; background:#eef2ff; color:#2563eb; font-size:.95rem; }
-  .schedule-order-label { color:#0f172a; font-size:.8rem; font-weight:800; }
-  .schedule-item-thumb { width:112px; height:63px; object-fit:cover; border-radius:8px; border:1px solid #dbe7f5; background:#f8fafc; }
-  .schedule-item-main { min-width:0; display:flex; align-items:center; justify-content:space-between; gap:1rem; }
-  .schedule-item-copy { min-width:0; display:grid; gap:.3rem; }
-  .schedule-item-copy strong { display:block; color:#0f172a; font-size:.92rem; line-height:1.3; overflow-wrap:anywhere; }
-  .schedule-item-subtitle { color:#64748b; font-size:.76rem; }
-  .schedule-item-actions { display:flex; align-items:center; gap:.7rem; flex-wrap:wrap; justify-content:flex-end; }
-  .schedule-item-actions form { margin:0; }
-  @@media (max-width: 1180px) {
-    .schedule-builder-grid { grid-template-columns: 1fr; }
-    .schedule-builder-actions { position:static; }
-    .schedule-device-panel { max-height:260px; }
-    .schedule-live-card { grid-template-columns: 1fr; }
-    .schedule-live-status { flex-direction:row; align-items:center; justify-content:flex-start; border-right:0; border-bottom:1px solid #dcfce7; }
-    .schedule-live-card.schedule-state-upcoming .schedule-live-status { border-bottom-color:#dbeafe; }
-    .schedule-live-card.schedule-state-past .schedule-live-status { border-bottom-color:#e2e8f0; }
-    .schedule-status-dot { margin:0 .35rem 0 0; }
-  }
-  @@media (max-width: 768px) {
-    .schedule-mode-grid, .schedule-time-layout, .two-field-grid, .playlist-choice-grid { grid-template-columns: 1fr; }
-    .schedule-builder-grid { padding:.75rem; }
-    .schedule-builder-head { align-items:flex-start; padding:.9rem; }
-    .schedule-builder-section { padding:.85rem; }
-    .schedule-section-head-split { align-items:flex-start; }
-    .source-tabs { width:100%; }
-    .source-tab { flex:1; justify-content:center; }
-    .schedule-list-header { flex-direction:column; align-items:flex-start; }
-    .schedule-live-main-row { flex-direction:column; }
-    .schedule-live-actions { width:100%; justify-content:flex-start; }
-    .schedule-live-facts, .schedule-live-preview { grid-template-columns:1fr; }
-    .schedule-action-btn { flex:1; justify-content:center; }
-    .schedule-live-actions form { flex:1; }
-    .schedule-live-actions form .schedule-action-btn { width:100%; }
-    .schedule-add-item-field { grid-template-columns:1fr; }
-    .schedule-add-item-preview,
-    .schedule-item-card { grid-template-columns:1fr; }
-    .schedule-add-item-preview img,
-    .schedule-item-thumb { width:100%; height:auto; aspect-ratio:16/9; }
-    .schedule-item-order { flex-direction:row; justify-content:flex-start; }
-    .schedule-item-main { flex-direction:column; align-items:flex-start; }
-    .schedule-item-actions { width:100%; justify-content:space-between; }
-  }
-
-  /* CMS tone: restrained, scan-friendly schedule UI */
-  .schedules-page { gap: .85rem; }
-  .schedule-mode-grid { gap: .75rem; }
-  .schedule-mode-card {
-    min-height: 76px;
-    border-color: #cfe0ff;
-    border-radius: 12px;
-    background: linear-gradient(180deg, #ffffff 0%, #f7faff 100%);
-    box-shadow: 0 8px 22px rgba(37, 99, 235, .07);
-    padding: .9rem 1rem;
-  }
-  .schedule-mode-card:first-child {
-    border-color: #cfe0ff;
-  }
-  .schedule-mode-card:nth-child(2) {
-    border-color: #cfe0ff;
-  }
-  .schedule-mode-card:hover {
-    border-color: #9fb8ff;
-    transform: translateY(-1px);
-    box-shadow: 0 12px 28px rgba(37, 99, 235, .11);
-  }
-  .schedule-mode-card strong { color: #14213d; font-size: .95rem; }
-  .schedule-mode-card small { color: #64748b; font-size: .82rem; }
-  .schedule-mode-icon {
-    width: 44px;
-    height: 44px;
-    border-radius: 14px;
-    background: #e8f0ff;
-    color: #2563eb;
-    box-shadow: inset 0 0 0 1px rgba(37, 99, 235, .08);
-  }
-  .schedule-list-header {
-    margin: .35rem 0 .65rem;
-    padding: 0 .1rem;
-  }
-  .schedule-list-header .section-title {
-    color: #14213d;
-    font-size: 1.05rem;
-  }
-  .schedule-count {
-    border: 1px solid #dbe6f6;
-    border-radius: 999px;
-    background: #fff;
-    padding: .32rem .65rem;
-    color: #244164;
-    font-weight: 700;
-  }
-  .schedule-list { gap: .75rem; }
-  .schedule-live-card,
-  .schedule-live-card.schedule-state-playing,
-  .schedule-live-card.schedule-state-upcoming,
-  .schedule-live-card.schedule-state-past {
-    grid-template-columns: 1fr;
-    border-color: #cfe0ff;
-    border-radius: 12px;
-    background: #fff;
-    opacity: 1;
-    box-shadow: 0 8px 22px rgba(15, 23, 42, .055);
-  }
-  .schedule-live-card.schedule-state-playing { border-color: #86efac; box-shadow: inset 0 4px 0 #16a34a, 0 8px 22px rgba(22, 163, 74, .08); }
-  .schedule-live-card.schedule-state-upcoming { border-color: #fed7aa; box-shadow: inset 0 4px 0 #f59e0b, 0 8px 22px rgba(245, 158, 11, .08); }
-  .schedule-live-card.schedule-state-past { border-color: #cbd5e1; box-shadow: inset 0 4px 0 #94a3b8, 0 7px 18px rgba(15, 23, 42, .045); }
-  .schedule-live-card:hover {
-    border-color: #b9c8df;
-    box-shadow: 0 8px 20px rgba(15, 23, 42, .07);
-    transform: translateY(-1px);
-  }
-  .schedule-live-card.schedule-state-playing:hover { box-shadow: inset 0 4px 0 #16a34a, 0 12px 28px rgba(22, 163, 74, .11); }
-  .schedule-live-card.schedule-state-upcoming:hover { box-shadow: inset 0 4px 0 #f59e0b, 0 12px 28px rgba(245, 158, 11, .11); }
-  .schedule-live-card.schedule-state-past:hover { box-shadow: inset 0 4px 0 #94a3b8, 0 10px 24px rgba(15, 23, 42, .07); }
-  .schedule-live-status,
-  .schedule-live-card.schedule-state-playing .schedule-live-status,
-  .schedule-live-card.schedule-state-upcoming .schedule-live-status,
-  .schedule-live-card.schedule-state-past .schedule-live-status {
-    flex-direction: row;
-    align-items: center;
-    justify-content: flex-start;
-    gap: .5rem;
-    padding: .72rem 1rem;
-    border-right: 0;
-    border-bottom: 1px solid #edf2f7;
-    background: #f8fbff;
-    color: #334155;
-  }
-  .schedule-live-card.schedule-state-playing .schedule-live-status {
-    background: #f0fdf4;
-    border-bottom-color: #dcfce7;
-  }
-  .schedule-live-card.schedule-state-upcoming .schedule-live-status {
-    background: #fff8eb;
-    border-bottom-color: #ffedd5;
-  }
-  .schedule-live-card.schedule-state-past .schedule-live-status {
-    background: #f8fafc;
-    border-bottom-color: #e2e8f0;
-  }
-  .schedule-status-dot,
-  .schedule-live-card.schedule-state-playing .schedule-status-dot,
-  .schedule-live-card.schedule-state-upcoming .schedule-status-dot,
-  .schedule-live-card.schedule-state-past .schedule-status-dot {
-    width: 10px;
-    height: 10px;
-    min-width: 10px;
-    margin: 0 .25rem 0 0;
-    border-radius: 999px;
-    box-shadow: 0 0 0 4px rgba(148, 163, 184, .16);
-    color: transparent;
-    font-size: 0;
-  }
-  .schedule-status-dot i { display: none; }
-  .schedule-live-card.schedule-state-playing .schedule-status-dot { background: #16a34a; box-shadow: 0 0 0 4px rgba(22, 163, 74, .16); }
-  .schedule-live-card.schedule-state-upcoming .schedule-status-dot { background: #f59e0b; box-shadow: 0 0 0 4px rgba(245, 158, 11, .18); }
-  .schedule-live-card.schedule-state-past .schedule-status-dot { background: #94a3b8; }
-  .schedule-live-status strong {
-    font-size: .82rem;
-    color: #14213d;
-  }
-  .schedule-live-status small {
-    color: #4f6485;
-    font-weight: 600;
-    opacity: 1;
-  }
-  .schedule-live-body {
-    padding: .95rem 1rem 1rem;
-    gap: .78rem;
-  }
-  .schedule-live-type {
-    color: #2563eb;
-    font-size: .72rem;
-    text-transform: none;
-  }
-  .schedule-live-title-block h3 {
-    color: #14213d;
-    font-size: 1rem;
-  }
-  .schedule-action-btn,
-  .schedule-action-btn.primary {
-    border-color: #dbe3ee;
-    background: #fff;
-    color: #334155;
-    border-radius: 8px;
-    box-shadow: none;
-  }
-  .schedule-action-btn.primary {
-    border-color: #bfdbfe;
-    background: #eff6ff;
-    color: #1d4ed8;
-  }
-  .schedule-action-btn:hover,
-  .schedule-action-btn.primary:hover {
-    border-color: #93b4ff;
-    background: #eef4ff;
-    color: #1d4ed8;
-  }
-  .schedule-action-btn.danger {
-    color: #9f3430;
-    border-color: #fecaca;
-    background: #fff7f7;
-  }
-  .schedule-live-facts {
-    gap: .55rem;
-  }
-  .schedule-fact {
-    border-color: #d9e6fb;
-    background: #f8fbff;
-    border-radius: 10px;
-    padding: .62rem .68rem;
-  }
-  .schedule-fact > span {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    background: #eaf1ff;
-    color: #2563eb;
-  }
-  .schedule-fact small {
-    color: #64748b;
-    font-size: .7rem;
-  }
-  .schedule-fact strong {
-    color: #14213d;
-    font-size: .8rem;
-  }
-  .schedule-live-preview {
-    border-top-color: #edf2f7;
-    padding-top: .72rem;
-  }
-  .schedule-preview-label {
-    color: #64748b;
-    font-size: .68rem;
-    text-transform: none;
-  }
-  .schedule-preview-chip {
-    border-color: #d7e3f5;
-    background: #f8fbff;
-    color: #244164;
-    border-radius: 8px;
-    padding: .26rem .5rem;
-    font-size: .74rem;
-  }
-  .schedule-preview-chip.muted {
-    background: #f8fafc;
-    color: #64748b;
-  }
-  .schedule-create-panel,
-  .schedule-builder-section,
-  .schedule-fieldset,
-  .schedule-select-panel,
-  .playlist-choice,
-  .playlist-preview-list .playlist-preview-item {
-    border-color: #e2e8f0;
-    border-radius: 12px;
-    box-shadow: none;
-  }
-  .schedule-builder-head,
-  .schedule-fieldset,
-  .schedule-select-panel,
-  .schedule-builder-actions {
-    background: #f8fbff;
-  }
-  .schedule-builder-icon,
-  .source-tab.active,
-  .schedule-select-item:has(input:checked) .schedule-select-icon {
-    background: #2563eb;
-    color: #fff;
-  }
-  .schedule-section-head > span,
-  .schedule-section-head > div > span,
-  .schedule-select-icon,
-  .playlist-preview-order {
-    background: #eaf1ff;
-    color: #2563eb;
-  }
-  .schedule-select-item:hover,
-  .playlist-choice.active,
-  .schedule-select-item:has(input:checked) {
-    border-color: #9fb8ff;
-    background: #f8fbff;
-    box-shadow: none;
-  }
-</style>
-
-<script>
-  let createMode = 'schedule';
-  let sourceTab = 'media';
-  let selectedPlaylistId = null;
-  let draggedPlaylistItem = null;
-  let draggedScheduleItem = null;
-  const scheduleDraft = @Html.Raw(string.IsNullOrWhiteSpace(scheduleDraftJson) ? "null" : scheduleDraftJson);
-
-  function openCreateSchedule(mode) {
-    createMode = mode || 'schedule';
-    document.getElementById('scheduleActionType').value = createMode;
-    document.getElementById('createPanelIcon').innerHTML = createMode === 'immediate' ? '<i class="bi bi-play-fill"></i>' : '<i class="bi bi-calendar-plus"></i>';
-    document.getElementById('createPanelTitle').textContent = createMode === 'immediate' ? 'Tạo danh sách phát ngay' : 'Tạo lịch phát video';
-    document.getElementById('createPanelDescription').textContent = createMode === 'immediate' ? 'Phát ngay' : 'Theo lịch';
-    document.getElementById('scheduleSubmitBtn').innerHTML = createMode === 'immediate'
-      ? '<i class="bi bi-play-fill"></i>Phát'
-      : '<i class="bi bi-calendar-check"></i>Lên lịch';
-
-    document.getElementById('createSchedulePanel').style.display = 'block';
-    setDateRange('today');
-    if (createMode === 'immediate') {
-      setImmediateTimeRange();
-    } else if (!document.getElementById('startTime').value) {
-      setTimeRange('morning');
-    }
-  }
-
-  function restoreScheduleDraft() {
-    if (!scheduleDraft) return;
-
-    const form = document.getElementById('scheduleCreateForm');
-    document.getElementById('createSchedulePanel').style.display = 'block';
-    createMode = scheduleDraft.actionType || 'schedule';
-    document.getElementById('scheduleActionType').value = createMode;
-    document.getElementById('createPanelIcon').innerHTML = createMode === 'immediate' ? '<i class="bi bi-play-fill"></i>' : '<i class="bi bi-calendar-plus"></i>';
-    document.getElementById('createPanelTitle').textContent = createMode === 'immediate' ? 'Tạo danh sách phát ngay' : 'Tạo lịch phát video';
-    document.getElementById('createPanelDescription').textContent = createMode === 'immediate' ? 'Phát ngay' : 'Theo lịch';
-    document.getElementById('scheduleSubmitBtn').innerHTML = createMode === 'immediate'
-      ? '<i class="bi bi-play-fill"></i>Phát'
-      : '<i class="bi bi-calendar-check"></i>Lên lịch';
-
-    form.querySelector('[name="Name"]').value = scheduleDraft.Name || '';
-    document.getElementById('startDate').value = scheduleDraft.startDate || '';
-    document.getElementById('endDate').value = scheduleDraft.endDate || '';
-    document.getElementById('startTime').value = scheduleDraft.startTime || '';
-    document.getElementById('endTime').value = scheduleDraft.endTime || '';
-
-    const draftSourceTab = scheduleDraft.sourceTab || 'media';
-    sourceTab = draftSourceTab;
-    document.getElementById('scheduleSourceTab').value = draftSourceTab;
-    switchSourceTab(draftSourceTab);
-
-    const draftDeviceIds = new Set((scheduleDraft.deviceIds || []).map(String));
-    document.querySelectorAll('#scheduleCreateForm input[name="DeviceIds"]').forEach(input => {
-      input.checked = draftDeviceIds.has(input.value);
-    });
-
-    if (draftSourceTab === 'playlist') {
-      selectedPlaylistId = scheduleDraft.selectedSourcePlaylistId || null;
-      document.getElementById('selectedSourcePlaylistId').value = selectedPlaylistId || '';
-      if (selectedPlaylistId) {
-        selectPlaylistSource(selectedPlaylistId);
-        const selectedList = document.getElementById('playlistPreview-' + selectedPlaylistId);
-        const draftMediaOrder = (scheduleDraft.mediaIds || []).map(String);
-        draftMediaOrder.forEach(mediaId => {
-          const item = selectedList?.querySelector('.playlist-preview-item[data-media-id="' + mediaId + '"]');
-          if (item) selectedList.appendChild(item);
-        });
-        if (selectedList) syncPlaylistOrderNumbers(selectedList);
-      }
-    } else {
-      const draftMediaIds = new Set((scheduleDraft.mediaIds || []).map(String));
-      document.querySelectorAll('#scheduleCreateForm input[name="MediaIds"]').forEach(input => {
-        input.checked = draftMediaIds.has(input.value);
-      });
-    }
-  }
-
-  function closeCreateSchedule() {
-    document.getElementById('createSchedulePanel').style.display = 'none';
-  }
-
-  function setScheduleAction(value) {
-    document.getElementById('scheduleActionType').value = value;
-  }
-
-  function setTodayDateRange() {
-    const now = new Date();
-    const date = now.toISOString().slice(0, 10);
-    document.getElementById('startDate').value = date;
-    document.getElementById('endDate').value = date;
-  }
-
-  function addDays(value, days) {
-    const next = new Date(value.getTime());
-    next.setDate(next.getDate() + days);
-    return next;
-  }
-
-  function formatDate(date) {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return year + '-' + month + '-' + day;
-  }
-
-  function setDateRange(mode) {
-    const today = new Date();
-    if (mode === 'today') {
-      document.getElementById('startDate').value = formatDate(today);
-      document.getElementById('endDate').value = formatDate(today);
-      return;
-    }
-
-    if (mode === '7d') {
-      document.getElementById('startDate').value = formatDate(today);
-      document.getElementById('endDate').value = formatDate(addDays(today, 6));
-      return;
-    }
-
-    if (mode === '30d') {
-      document.getElementById('startDate').value = formatDate(today);
-      document.getElementById('endDate').value = formatDate(addDays(today, 29));
-    }
-  }
-
-  function setTimeRange(mode) {
-    const pairs = {
-      'all-day': ['00:00', '23:59'],
-      'morning': ['06:00', '11:59'],
-      'afternoon': ['12:00', '17:59'],
-      'evening': ['18:00', '23:59']
-    };
-    const pair = pairs[mode];
-    if (!pair) return;
-    document.getElementById('startTime').value = pair[0];
-    document.getElementById('endTime').value = pair[1];
-  }
-
-  function setImmediateTimeRange() {
-    const now = new Date();
-    const hours = String(now.getHours()).padStart(2, '0');
-    const minutes = String(now.getMinutes()).padStart(2, '0');
-    document.getElementById('startTime').value = hours + ':' + minutes;
-    document.getElementById('endTime').value = '23:59';
-  }
-
-  function switchSourceTab(tab) {
-    sourceTab = tab;
-    document.getElementById('scheduleSourceTab').value = tab;
-    document.getElementById('mediaSourcePanel').style.display = tab === 'media' ? 'block' : 'none';
-    document.getElementById('playlistSourcePanel').style.display = tab === 'playlist' ? 'block' : 'none';
-    document.getElementById('mediaTabBtn').classList.toggle('active', tab === 'media');
-    document.getElementById('playlistTabBtn').classList.toggle('active', tab === 'playlist');
-
-    document.querySelectorAll('input[data-generated="playlist-media"]').forEach(input => input.remove());
-    if (tab === 'media') {
-      selectedPlaylistId = null;
-      document.getElementById('selectedSourcePlaylistId').value = '';
-      document.querySelectorAll('.playlist-choice').forEach(btn => btn.classList.remove('active'));
-      document.querySelectorAll('.playlist-preview-list').forEach(list => list.style.display = 'none');
-      document.getElementById('playlistPreviewEmpty').style.display = 'block';
-    } else {
-      document.querySelectorAll('#mediaSourcePanel input[type="checkbox"]').forEach(cb => cb.checked = false);
-    }
-  }
-
-  function selectPlaylistSource(playlistId) {
-    selectedPlaylistId = playlistId;
-    document.getElementById('selectedSourcePlaylistId').value = playlistId;
-    document.querySelectorAll('.playlist-choice').forEach(btn => btn.classList.toggle('active', parseInt(btn.dataset.playlistId) === playlistId));
-    document.querySelectorAll('.playlist-preview-list').forEach(list => list.style.display = 'none');
-    document.getElementById('playlistPreviewEmpty').style.display = 'none';
-    const selectedList = document.getElementById('playlistPreview-' + playlistId);
-    if (selectedList) selectedList.style.display = 'grid';
-  }
-
-  function syncPlaylistOrderNumbers(list) {
-    list.querySelectorAll('.playlist-preview-item').forEach((item, index) => {
-      item.querySelector('.playlist-preview-order').textContent = index + 1;
-    });
-  }
-
-  function initPlaylistDrag() {
-    document.querySelectorAll('.playlist-preview-item').forEach(item => {
-      item.addEventListener('dragstart', function (e) {
-        draggedPlaylistItem = this;
-        this.classList.add('dragging');
-        e.dataTransfer.effectAllowed = 'move';
-      });
-
-      item.addEventListener('dragend', function () {
-        this.classList.remove('dragging');
-        draggedPlaylistItem = null;
-        syncPlaylistOrderNumbers(this.parentElement);
-      });
-
-      item.addEventListener('dragover', function (e) {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-      });
-
-      item.addEventListener('drop', function (e) {
-        e.preventDefault();
-        if (!draggedPlaylistItem || draggedPlaylistItem === this) return;
-
-        const container = this.parentElement;
-        const items = Array.from(container.querySelectorAll('.playlist-preview-item'));
-        const fromIndex = items.indexOf(draggedPlaylistItem);
-        const toIndex = items.indexOf(this);
-        if (fromIndex < toIndex) {
-          container.insertBefore(draggedPlaylistItem, this.nextSibling);
-        } else {
-          container.insertBefore(draggedPlaylistItem, this);
-        }
-        syncPlaylistOrderNumbers(container);
-      });
-    });
-  }
-
-  function syncScheduleOrderNumbers(container) {
-    container.querySelectorAll('.schedule-item-row').forEach((row, index) => {
-      const orderCell = row.querySelector('.schedule-order-cell span:last-child');
-      if (orderCell) orderCell.textContent = '#' + (index + 1);
-    });
-  }
-
-  function saveScheduleOrder(container) {
-    const firstRow = container.querySelector('.schedule-item-row');
-    if (!firstRow) return;
-
-    const scheduleId = parseInt(firstRow.dataset.scheduleId);
-    const updates = Array.from(container.querySelectorAll('.schedule-item-row')).map((row, orderIndex) => ({
-      scheduleItemId: parseInt(row.dataset.itemId),
-      orderIndex
-    }));
-
-    fetch('/portal/schedules/update-item-order', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': window.getRequestVerificationToken?.() || '' },
-      body: JSON.stringify({ scheduleId: scheduleId, updates: updates })
-    }).then(r => {
-      if (!r.ok) location.reload();
-    }).catch(() => location.reload());
-  }
-
-  function initScheduleDrag() {
-    document.querySelectorAll('.schedule-item-row').forEach(row => {
-      row.addEventListener('dragstart', function (e) {
-        draggedScheduleItem = this;
-        this.classList.add('dragging');
-        e.dataTransfer.effectAllowed = 'move';
-      });
-
-      row.addEventListener('dragend', function () {
-        this.classList.remove('dragging');
-        draggedScheduleItem = null;
-      });
-
-      row.addEventListener('dragover', function (e) {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-      });
-
-      row.addEventListener('drop', function (e) {
-        e.preventDefault();
-        if (!draggedScheduleItem || draggedScheduleItem === this) return;
-
-        const container = this.parentElement;
-        const rows = Array.from(container.querySelectorAll('.schedule-item-row'));
-        const fromIndex = rows.indexOf(draggedScheduleItem);
-        const toIndex = rows.indexOf(this);
-        if (fromIndex < toIndex) {
-          container.insertBefore(draggedScheduleItem, this.nextSibling);
-        } else {
-          container.insertBefore(draggedScheduleItem, this);
-        }
-
-        syncScheduleOrderNumbers(container);
-        saveScheduleOrder(container);
-      });
-    });
-  }
-
-  document.getElementById('scheduleCreateForm').addEventListener('submit', function (e) {
-    document.querySelectorAll('input[data-generated="playlist-media"]').forEach(input => input.remove());
-    document.getElementById('scheduleSourceTab').value = sourceTab;
-
-    if (sourceTab !== 'playlist') return;
-
-    const selectedList = selectedPlaylistId ? document.getElementById('playlistPreview-' + selectedPlaylistId) : null;
-    if (!selectedList) {
-      e.preventDefault();
-      window.showToast('Chọn playlist trước khi tạo schedule.', 'error');
-      return;
-    }
-
-    const mediaIds = Array.from(selectedList.querySelectorAll('.playlist-preview-item')).map(item => item.dataset.mediaId);
-    if (!mediaIds.length) {
-      e.preventDefault();
-      window.showToast('Danh sách phát chưa có video.', 'error');
-      return;
-    }
-
-    mediaIds.forEach(mediaId => {
-      const input = document.createElement('input');
-      input.type = 'hidden';
-      input.name = 'MediaIds';
-      input.value = mediaId;
-      input.dataset.generated = 'playlist-media';
-      this.appendChild(input);
-    });
-  });
-
-  initPlaylistDrag();
-  initScheduleDrag();
-  restoreScheduleDraft();
-
-  document.querySelectorAll('.schedule-add-item-form select[name="mediaId"]').forEach(updateScheduleAddPreview);
-
-  function updateScheduleAddPreview(select) {
-    const form = select.closest('.schedule-add-item-form');
-    const preview = form?.querySelector('[data-schedule-add-preview]');
-    if (!preview) return;
-
-    const option = select.options[select.selectedIndex];
-    const image = preview.querySelector('img');
-    const name = preview.querySelector('[data-schedule-add-preview-name]');
-    const note = preview.querySelector('[data-schedule-add-preview-note]');
-    const size = preview.querySelector('[data-schedule-add-preview-size]');
-    const submit = form.querySelector('[data-schedule-add-submit]');
-    const hasValue = !!select.value;
-
-    if (image) {
-      image.src = option?.dataset.thumbnail || '@videoPlaceholder';
-      image.onerror = function () { this.onerror = null; this.src = '@videoPlaceholder'; };
-    }
-
-    if (name) {
-      name.textContent = option?.dataset.name || 'Chọn video để xem thumbnail';
-    }
-
-    if (note) {
-      note.textContent = hasValue
-        ? 'Video sẽ được thêm vào cuối danh sách phát, sau đó có thể kéo-thả để đổi thứ tự.'
-        : 'Preview sẽ hiển thị ảnh, tên video và dung lượng để thao tác nhanh hơn.';
-    }
-
-    if (size) {
-      size.textContent = option?.dataset.size || 'Chưa chọn';
-    }
-
-    preview.classList.toggle('is-empty', !hasValue);
-    if (submit) submit.disabled = !hasValue;
-  }
-
-  function openScheduleDetail(id) {
-    const modal = document.getElementById('scheduleDetail-' + id);
-    if (!modal) return;
-
-    if (modal.parentElement !== document.body) {
-      document.body.appendChild(modal);
-    }
-
-    modal.classList.remove('u-hidden');
-    modal.style.position = 'fixed';
-    modal.style.inset = '0';
-    modal.style.width = '100vw';
-    modal.style.height = '100vh';
-    modal.style.display = 'flex';
-    modal.style.alignItems = 'center';
-    modal.style.justifyContent = 'center';
-    modal.style.zIndex = '1200';
-  }
-
-  function closeScheduleDetail(id) {
-    const modal = document.getElementById('scheduleDetail-' + id);
-    if (modal) modal.style.display = 'none';
-  }
-
-</script>
-
 </div>
+
+<div class="modal" id="scheduleEditor" hidden role="dialog" aria-modal="true" aria-labelledby="createPanelTitle">
+  <div class="modal__scrim" data-modal-close></div>
+  <div class="modal__panel modal__panel--xl">
+    <div class="modal__head">
+      <span class="modal__icon" id="createPanelIcon"><i class="bi bi-calendar-plus" aria-hidden="true"></i></span>
+      <div>
+        <h2 class="modal__title" id="createPanelTitle">New schedule</h2>
+        <p class="modal__sub" id="createPanelDescription">Play videos on your devices every day between two times.</p>
+      </div>
+      <button type="button" class="btn btn--ghost btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    </div>
+
+    <form method="post" action="/portal/schedules/create" id="scheduleCreateForm" class="editor" novalidate>
+      @Html.AntiForgeryToken()
+      <input type="hidden" name="actionType" id="scheduleActionType" value="schedule" />
+      <input type="hidden" name="sourceTab" id="scheduleSourceTab" value="media" />
+      <input type="hidden" name="selectedSourcePlaylistId" id="selectedSourcePlaylistId" />
+
+      <div class="modal__body editor__body">
+        <div class="editor__main">
+          <section class="editor__section" aria-labelledby="editorNameLabel">
+            <div class="field">
+              <label class="field__label" for="scheduleName" id="editorNameLabel">Name</label>
+              <input class="input" id="scheduleName" name="Name" placeholder="For example: Airport lunch promo" maxlength="200" required />
+              <p class="field__error" data-error-for="Name" hidden>Give the schedule a name.</p>
+            </div>
+          </section>
+
+          <section class="editor__section" aria-labelledby="editorWhenTitle">
+            <h3 class="editor__title" id="editorWhenTitle">When</h3>
+            <div class="editor__when">
+              <fieldset class="editor__group">
+                <legend class="field__label">Dates</legend>
+                <div class="presets" data-date-presets>
+                  <button type="button" class="preset" onclick="setDateRange('today')">Today</button>
+                  <button type="button" class="preset" onclick="setDateRange('7d')">7 days</button>
+                  <button type="button" class="preset" onclick="setDateRange('30d')">30 days</button>
+                </div>
+                <div class="pair">
+                  <label class="field"><span class="field__hint">From</span><input class="input" type="date" name="StartDate" id="startDate" required /></label>
+                  <label class="field"><span class="field__hint">To</span><input class="input" type="date" name="EndDate" id="endDate" required /></label>
+                </div>
+                <p class="field__error" data-error-for="dates" hidden>The end date can't be before the start date.</p>
+              </fieldset>
+              <fieldset class="editor__group">
+                <legend class="field__label">Daily window</legend>
+                <div class="presets">
+                  <button type="button" class="preset" onclick="setTimeRange('all-day')">All day</button>
+                  <button type="button" class="preset" onclick="setTimeRange('morning')">Morning</button>
+                  <button type="button" class="preset" onclick="setTimeRange('afternoon')">Afternoon</button>
+                  <button type="button" class="preset" onclick="setTimeRange('evening')">Evening</button>
+                </div>
+                <div class="pair">
+                  <label class="field"><span class="field__hint">Starts</span><input class="input" type="time" name="StartTime" id="startTime" required /></label>
+                  <label class="field"><span class="field__hint">Ends</span><input class="input" type="time" name="EndTime" id="endTime" required /></label>
+                </div>
+                <p class="field__error" data-error-for="times" hidden>The window has to end after it starts, on the same day.</p>
+              </fieldset>
+            </div>
+            <p class="editor__note muted" id="immediateNote" hidden><i class="bi bi-lightning-charge" aria-hidden="true"></i>Starts as soon as you save and plays until the end time. Times are Vietnam time (UTC+7).</p>
+          </section>
+
+          <section class="editor__section" aria-labelledby="editorWhatTitle">
+            <div class="editor__section-head">
+              <h3 class="editor__title" id="editorWhatTitle">What to play</h3>
+              <div class="seg" role="tablist" aria-label="Content source">
+                <button type="button" class="seg__item" role="tab" id="mediaTabBtn" aria-controls="mediaSourcePanel" aria-selected="true" aria-current="true" onclick="switchSourceTab('media')">Videos</button>
+                <button type="button" class="seg__item" role="tab" id="playlistTabBtn" aria-controls="playlistSourcePanel" aria-selected="false" onclick="switchSourceTab('playlist')">A playlist</button>
+              </div>
+            </div>
+
+            <div id="mediaSourcePanel" role="tabpanel" aria-labelledby="mediaTabBtn">
+              @if (!medias.Any())
+              {
+                <div class="empty empty--compact empty--boxed"><p class="empty__title">Your library is empty</p><p class="empty__text">Upload a video first.</p><a class="btn btn--secondary btn--sm" href="/portal/videos">Go to videos</a></div>
+              }
+              else
+              {
+                <div class="pick-grid">
+                  @foreach (var m in medias)
+                  {
+                    <label class="tile">
+                      <input type="checkbox" name="MediaIds" value="@m.Id" data-source="media" />
+                      <span class="thumb tile__thumb"><img src="@(string.IsNullOrWhiteSpace(m.ThumbnailUrl) ? placeholder : m.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /><span class="tile__check" aria-hidden="true"><i class="bi bi-check-lg"></i></span></span>
+                      <span class="tile__name truncate">@m.FileName</span>
+                      <span class="tile__meta muted">@MediaMeta(m)</span>
+                    </label>
+                  }
+                </div>
+              }
+            </div>
+
+            <div id="playlistSourcePanel" role="tabpanel" aria-labelledby="playlistTabBtn" hidden>
+              @if (!playlists.Any())
+              {
+                <div class="empty empty--compact empty--boxed"><p class="empty__title">No playlists yet</p><p class="empty__text">Group videos into a playlist to reuse them.</p><a class="btn btn--secondary btn--sm" href="/portal/playlist">Go to playlists</a></div>
+              }
+              else
+              {
+                <div class="choice-grid">
+                  @foreach (var p in playlists)
+                  {
+                    var pItems = p.Items.OrderBy(i => i.OrderIndex).ToList();
+                    var firstThumb = pItems.Select(i => i.Media?.ThumbnailUrl).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t)) ?? placeholder;
+                    <button type="button" class="choice playlist-choice" data-playlist-id="@p.Id" aria-pressed="false" onclick="selectPlaylistSource(@p.Id)">
+                      <span class="thumb choice__thumb"><img src="@firstThumb" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
+                      <span class="choice__text"><strong class="truncate">@p.Name</strong><span class="muted">@DisplayFormat.Plural(pItems.Count, "video")</span></span>
+                    </button>
+                  }
+                </div>
+                <p class="editor__note muted" id="playlistPreviewEmpty">Pick a playlist to see its videos. You can reorder them for this schedule only.</p>
+                @foreach (var p in playlists)
+                {
+                  <ol class="order-list playlist-preview-list" id="playlistPreview-@p.Id" data-playlist-id="@p.Id" hidden>
+                    @foreach (var item in p.Items.OrderBy(i => i.OrderIndex))
+                    {
+                      <li class="order-item playlist-preview-item" draggable="true" data-media-id="@item.MediaId">
+                        <span class="order-item__handle" aria-hidden="true"><i class="bi bi-grip-vertical"></i></span>
+                        <span class="order-item__index playlist-preview-order">@(item.OrderIndex + 1)</span>
+                        <span class="thumb order-item__thumb"><img src="@(string.IsNullOrWhiteSpace(item.Media.ThumbnailUrl) ? placeholder : item.Media.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
+                        <span class="order-item__text"><span class="truncate">@item.Media.FileName</span><span class="muted">@MediaMeta(item.Media)</span></span>
+                      </li>
+                    }
+                  </ol>
+                }
+              }
+            </div>
+            <p class="field__error" data-error-for="content" hidden>Pick at least one video, or a playlist that has videos.</p>
+          </section>
+        </div>
+
+        <aside class="editor__side">
+          <section class="editor__section" aria-labelledby="editorWhereTitle">
+            <div class="editor__section-head">
+              <h3 class="editor__title" id="editorWhereTitle">Devices</h3>
+              @if (devices.Any())
+              {
+                <button type="button" class="btn btn--ghost btn--sm" data-select-all-devices>Select all</button>
+              }
+            </div>
+            @if (!devices.Any())
+            {
+              <div class="empty empty--compact empty--boxed"><p class="empty__title">No devices yet</p><p class="empty__text">Pair a device before scheduling.</p><a class="btn btn--secondary btn--sm" href="/portal/devices">Go to devices</a></div>
+            }
+            else
+            {
+              <div class="device-picks">
+                @foreach (var d in devices.OrderBy(x => x.DeviceCode))
+                {
+                  <label class="device-pick">
+                    <input type="checkbox" name="DeviceIds" value="@d.Id" />
+                    <span class="device-pick__text"><strong>@d.DeviceCode</strong><span class="muted truncate">@(string.IsNullOrWhiteSpace(d.Location) ? "No location set" : d.Location)</span></span>
+                  </label>
+                }
+              </div>
+            }
+            <p class="field__error" data-error-for="devices" hidden>Pick at least one device.</p>
+          </section>
+        </aside>
+      </div>
+
+      <div class="modal__foot editor__foot">
+        <p class="editor__summary muted" id="editorSummary" aria-live="polite">Nothing selected yet</p>
+        <button type="button" class="btn btn--secondary" data-modal-close>Cancel</button>
+        <button class="btn btn--primary" type="submit" id="scheduleSubmitBtn"><i class="bi bi-calendar-check" aria-hidden="true"></i>Create schedule</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+@section Scripts {
+<script>
+  (function () {
+    var createMode = "schedule";
+    var sourceTab = "media";
+    var selectedPlaylistId = null;
+    var scheduleDraft = @Html.Raw(string.IsNullOrWhiteSpace(scheduleDraftJson) ? "null" : scheduleDraftJson);
+    var form = document.getElementById("scheduleCreateForm");
+    var $ = function (id) { return document.getElementById(id); };
+
+    function pad(n) { return String(n).padStart(2, "0"); }
+    function formatDate(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+    function addDays(d, n) { var x = new Date(d.getTime()); x.setDate(x.getDate() + n); return x; }
+
+    function applyMode(mode) {
+      createMode = mode === "immediate" ? "immediate" : "schedule";
+      var now = createMode === "immediate";
+      $("scheduleActionType").value = createMode;
+      $("createPanelIcon").innerHTML = now ? '<i class="bi bi-lightning-charge" aria-hidden="true"></i>' : '<i class="bi bi-calendar-plus" aria-hidden="true"></i>';
+      $("createPanelTitle").textContent = now ? "Play now" : "New schedule";
+      $("createPanelDescription").textContent = now
+        ? "Put videos on screen right away. They play until the end time you set."
+        : "Play videos on your devices every day between two times.";
+      $("scheduleSubmitBtn").innerHTML = now
+        ? '<i class="bi bi-play-fill" aria-hidden="true"></i>Start playing'
+        : '<i class="bi bi-calendar-check" aria-hidden="true"></i>Create schedule';
+      $("immediateNote").hidden = !now;
+    }
+
+    window.setDateRange = function (mode) {
+      var today = new Date();
+      var span = mode === "7d" ? 6 : mode === "30d" ? 29 : 0;
+      $("startDate").value = formatDate(today);
+      $("endDate").value = formatDate(addDays(today, span));
+      updateSummary();
+    };
+
+    window.setTimeRange = function (mode) {
+      var pairs = { "all-day": ["00:00", "23:59"], morning: ["06:00", "11:59"], afternoon: ["12:00", "17:59"], evening: ["18:00", "23:59"] };
+      var pair = pairs[mode];
+      if (!pair) return;
+      $("startTime").value = pair[0];
+      $("endTime").value = pair[1];
+    };
+
+    function setImmediateTimeRange() {
+      var now = new Date();
+      $("startTime").value = pad(now.getHours()) + ":" + pad(now.getMinutes());
+      $("endTime").value = "23:59";
+    }
+
+    window.openCreateSchedule = function (mode) {
+      applyMode(mode);
+      window.setDateRange("today");
+      if (createMode === "immediate") setImmediateTimeRange();
+      else if (!$("startTime").value) window.setTimeRange("morning");
+      clearErrors();
+      VendAD.openModal("scheduleEditor");
+    };
+
+    window.switchSourceTab = function (tab) {
+      sourceTab = tab;
+      $("scheduleSourceTab").value = tab;
+      var media = tab === "media";
+      $("mediaSourcePanel").hidden = !media;
+      $("playlistSourcePanel").hidden = media;
+      $("mediaTabBtn").setAttribute("aria-selected", media);
+      $("playlistTabBtn").setAttribute("aria-selected", !media);
+      if (media) { $("mediaTabBtn").setAttribute("aria-current", "true"); $("playlistTabBtn").removeAttribute("aria-current"); }
+      else { $("playlistTabBtn").setAttribute("aria-current", "true"); $("mediaTabBtn").removeAttribute("aria-current"); }
+
+      form.querySelectorAll('input[data-generated="playlist-media"]').forEach(function (i) { i.remove(); });
+      if (media) {
+        selectedPlaylistId = null;
+        $("selectedSourcePlaylistId").value = "";
+        document.querySelectorAll(".playlist-choice").forEach(function (b) { b.setAttribute("aria-pressed", "false"); });
+        document.querySelectorAll(".playlist-preview-list").forEach(function (l) { l.hidden = true; });
+        var hint = $("playlistPreviewEmpty"); if (hint) hint.hidden = false;
+      } else {
+        form.querySelectorAll('#mediaSourcePanel input[type="checkbox"]').forEach(function (cb) { cb.checked = false; });
+      }
+      updateSummary();
+    };
+
+    window.selectPlaylistSource = function (playlistId) {
+      selectedPlaylistId = Number(playlistId);
+      $("selectedSourcePlaylistId").value = selectedPlaylistId;
+      document.querySelectorAll(".playlist-choice").forEach(function (b) { b.setAttribute("aria-pressed", Number(b.dataset.playlistId) === selectedPlaylistId ? "true" : "false"); });
+      document.querySelectorAll(".playlist-preview-list").forEach(function (l) { l.hidden = true; });
+      var hint = $("playlistPreviewEmpty"); if (hint) hint.hidden = true;
+      var list = $("playlistPreview-" + selectedPlaylistId);
+      if (list) list.hidden = false;
+      updateSummary();
+    };
+
+    function syncOrder(list, itemSelector, indexSelector) {
+      list.querySelectorAll(itemSelector).forEach(function (item, i) { item.querySelector(indexSelector).textContent = i + 1; });
+    }
+
+    // Drag to reorder: within a playlist preview (local only) and within a schedule (saved right away).
+    function makeSortable(selector, onDrop) {
+      var dragged = null;
+      document.querySelectorAll(selector).forEach(function (item) {
+        item.addEventListener("dragstart", function (e) { dragged = this; this.classList.add("is-dragging"); e.dataTransfer.effectAllowed = "move"; });
+        item.addEventListener("dragend", function () { this.classList.remove("is-dragging"); dragged = null; });
+        item.addEventListener("dragover", function (e) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; });
+        item.addEventListener("drop", function (e) {
+          e.preventDefault();
+          if (!dragged || dragged === this || dragged.parentElement !== this.parentElement) return;
+          var list = this.parentElement;
+          var items = Array.prototype.slice.call(list.children);
+          list.insertBefore(dragged, items.indexOf(dragged) < items.indexOf(this) ? this.nextSibling : this);
+          onDrop(list);
+        });
+      });
+    }
+
+    makeSortable(".playlist-preview-item", function (list) { syncOrder(list, ".playlist-preview-item", ".playlist-preview-order"); });
+    makeSortable(".schedule-item-row", function (list) {
+      syncOrder(list, ".schedule-item-row", ".schedule-order-label");
+      var first = list.querySelector(".schedule-item-row");
+      if (!first) return;
+      var updates = Array.prototype.map.call(list.querySelectorAll(".schedule-item-row"), function (row, orderIndex) {
+        return { scheduleItemId: Number(row.dataset.itemId), orderIndex: orderIndex };
+      });
+      fetch("/portal/schedules/update-item-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "RequestVerificationToken": window.getRequestVerificationToken() },
+        body: JSON.stringify({ scheduleId: Number(first.dataset.scheduleId), updates: updates })
+      }).then(function (r) {
+        if (r.ok) window.showToast("Video order saved.", "success");
+        else { window.showToast("Couldn't save the new order. Reloading.", "error"); setTimeout(function () { location.reload(); }, 900); }
+      }).catch(function () { location.reload(); });
+    });
+
+    function selectedMediaCount() {
+      if (sourceTab === "playlist") {
+        var list = selectedPlaylistId ? $("playlistPreview-" + selectedPlaylistId) : null;
+        return list ? list.querySelectorAll(".playlist-preview-item").length : 0;
+      }
+      return form.querySelectorAll('input[name="MediaIds"]:checked').length;
+    }
+
+    function updateSummary() {
+      var videos = selectedMediaCount();
+      var devices = form.querySelectorAll('input[name="DeviceIds"]:checked').length;
+      var parts = [];
+      if (videos) parts.push(videos + (videos === 1 ? " video" : " videos"));
+      if (devices) parts.push(devices + (devices === 1 ? " device" : " devices"));
+      $("editorSummary").textContent = parts.length ? parts.join(" on ") : "Nothing selected yet";
+    }
+    form.addEventListener("change", updateSummary);
+
+    var selectAll = document.querySelector("[data-select-all-devices]");
+    if (selectAll) selectAll.addEventListener("click", function () {
+      var boxes = form.querySelectorAll('input[name="DeviceIds"]');
+      var all = Array.prototype.every.call(boxes, function (b) { return b.checked; });
+      boxes.forEach(function (b) { b.checked = !all; });
+      selectAll.textContent = all ? "Select all" : "Clear";
+      updateSummary();
+    });
+
+    function showError(key, show) {
+      var el = form.querySelector('[data-error-for="' + key + '"]');
+      if (el) el.hidden = !show;
+      return show;
+    }
+    function clearErrors() { form.querySelectorAll("[data-error-for]").forEach(function (el) { el.hidden = true; }); }
+
+    form.addEventListener("submit", function (e) {
+      form.querySelectorAll('input[data-generated="playlist-media"]').forEach(function (i) { i.remove(); });
+      $("scheduleSourceTab").value = sourceTab;
+
+      var problems = [];
+      if (showError("Name", !form.Name.value.trim())) problems.push(form.Name);
+      if (showError("dates", !$("startDate").value || !$("endDate").value || $("endDate").value < $("startDate").value)) problems.push($("startDate"));
+      if (showError("times", !$("startTime").value || !$("endTime").value || $("endTime").value <= $("startTime").value)) problems.push($("startTime"));
+      if (showError("content", selectedMediaCount() === 0)) problems.push($(sourceTab === "media" ? "mediaTabBtn" : "playlistTabBtn"));
+      if (showError("devices", form.querySelectorAll('input[name="DeviceIds"]:checked').length === 0)) problems.push(form.querySelector('input[name="DeviceIds"]') || $("editorWhereTitle"));
+      if (problems.length) {
+        e.preventDefault();
+        if (problems[0] && problems[0].focus) problems[0].focus();
+        return;
+      }
+
+      if (sourceTab === "playlist") {
+        var list = $("playlistPreview-" + selectedPlaylistId);
+        Array.prototype.forEach.call(list.querySelectorAll(".playlist-preview-item"), function (item) {
+          var input = document.createElement("input");
+          input.type = "hidden"; input.name = "MediaIds"; input.value = item.dataset.mediaId; input.dataset.generated = "playlist-media";
+          form.appendChild(input);
+        });
+      }
+      var submit = $("scheduleSubmitBtn");
+      submit.disabled = true;
+      submit.textContent = createMode === "immediate" ? "Starting…" : "Creating…";
+    });
+
+    window.updateScheduleAddPreview = function (select) {
+      var row = select.closest(".add-row");
+      var option = select.options[select.selectedIndex];
+      row.querySelector("[data-add-preview] img").src = option.dataset.thumbnail || "/images/video-placeholder.svg";
+      row.querySelector("[data-add-submit]").disabled = !select.value;
+    };
+
+    // Client-side filter for the list.
+    var filter = document.querySelector("[data-schedule-filter]");
+    if (filter) filter.addEventListener("click", function (e) {
+      var btn = e.target.closest("[data-filter]");
+      if (!btn) return;
+      filter.querySelectorAll("[data-filter]").forEach(function (b) { b.removeAttribute("aria-current"); });
+      btn.setAttribute("aria-current", "true");
+      var key = btn.dataset.filter;
+      var shown = 0;
+      document.querySelectorAll(".sched").forEach(function (row) {
+        var match = key === "all" || row.dataset.state === key;
+        row.hidden = !match;
+        if (match) shown++;
+      });
+      document.querySelector("[data-filter-empty]").hidden = shown > 0;
+    });
+
+    // A failed create comes back with the draft: reopen the editor with it.
+    if (scheduleDraft) {
+      applyMode(scheduleDraft.actionType);
+      form.Name.value = scheduleDraft.Name || "";
+      $("startDate").value = scheduleDraft.startDate || "";
+      $("endDate").value = scheduleDraft.endDate || "";
+      $("startTime").value = scheduleDraft.startTime || "";
+      $("endTime").value = scheduleDraft.endTime || "";
+      window.switchSourceTab(scheduleDraft.sourceTab || "media");
+      var deviceIds = (scheduleDraft.deviceIds || []).map(String);
+      form.querySelectorAll('input[name="DeviceIds"]').forEach(function (i) { i.checked = deviceIds.indexOf(i.value) >= 0; });
+      var mediaIds = (scheduleDraft.mediaIds || []).map(String);
+      if (sourceTab === "playlist" && scheduleDraft.selectedSourcePlaylistId) {
+        window.selectPlaylistSource(scheduleDraft.selectedSourcePlaylistId);
+        var list = $("playlistPreview-" + scheduleDraft.selectedSourcePlaylistId);
+        if (list) {
+          mediaIds.forEach(function (id) { var item = list.querySelector('.playlist-preview-item[data-media-id="' + id + '"]'); if (item) list.appendChild(item); });
+          syncOrder(list, ".playlist-preview-item", ".playlist-preview-order");
+        }
+      } else {
+        form.querySelectorAll('#mediaSourcePanel input[name="MediaIds"]').forEach(function (i) { i.checked = mediaIds.indexOf(i.value) >= 0; });
+      }
+      updateSummary();
+      VendAD.openModal("scheduleEditor");
+    }
+  })();
+</script>
+}

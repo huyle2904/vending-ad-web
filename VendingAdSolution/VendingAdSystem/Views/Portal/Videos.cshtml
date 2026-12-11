@@ -1,479 +1,461 @@
+@using VendingAdSystem.Helpers
 @model List<Media>
 @{
-    ViewData["Title"] = "Thư viện video";
-    const string videoPlaceholder = "/images/video-placeholder.svg";
-    var totalSizeMb = Model.Sum(v => v.FileSize) / 1024 / 1024;
+    ViewData["Title"] = "Videos";
+    const string placeholder = "/images/video-placeholder.svg";
     var videoQuery = ViewBag.VideoQuery as string ?? string.Empty;
-    var videoSortBy = ViewBag.VideoSortBy as string ?? "uploadedAt";
+    var videoSortBy = ViewBag.VideoSortBy as string ?? "uploadedat";
     var videoSortDir = ViewBag.VideoSortDir as string ?? "desc";
+    var uploads = Model.Count(v => v.MediaType != MediaType.YouTube);
+    var links = Model.Count - uploads;
+    var totalBytes = Model.Sum(v => v.FileSize);
+    var totalSeconds = Model.Sum(v => v.DurationSeconds ?? 0);
 }
 
-<div class="video-page">
-  <section class="video-overview">
-    <div class="video-drop-area" id="dropZone" role="button" tabindex="0" aria-label="Tải video lên thư viện" onclick="openVideoPicker(event)" onkeydown="onDropZoneKeydown(event)" ondragover="onDropDragOver(event)" ondragleave="onDropDragLeave(event)" ondrop="onDropFile(event)">
-      <input type="file" id="videoFile" accept="video/*" multiple onchange="onFileSelect(this)" hidden />
-      <div class="upload-circle"><i class="bi bi-cloud-arrow-up-fill"></i></div>
-      <div class="video-drop-copy">
-        <h3>Kéo & thả video vào đây</h3>
-        <p>Tải video lên thư viện để dùng cho playlist và lịch phát.</p>
-        <div class="video-format-chips">
-          <span>MP4</span>
-          <span>AVI</span>
-          <span>MOV</span>
-          <span>Tối đa 50MB</span>
-        </div>
-      </div>
-      <div class="video-drop-actions">
-        <button type="button" class="video-select-btn" onclick="openVideoPicker(event)"><i class="bi bi-folder2-open"></i>Chọn file</button>
-        <small>hoặc thả file vào vùng này</small>
-      </div>
-      <p id="fileName" class="media-selected-file u-hidden"></p>
-      <ul id="uploadQueueList" class="upload-queue u-hidden" aria-live="polite"></ul>
-      <div id="uploadLoading" class="upload-loading u-hidden" style="display:none" aria-live="polite"><span class="upload-spinner"></span><span id="uploadLoadingText">Đang tải video...</span></div>
+<div class="videos-page">
+  <header class="page-head">
+    <div>
+      <h1 class="page-title">Videos</h1>
+      <p class="page-sub" id="videoStats">
+        @if (Model.Any())
+        {
+          <text>@DisplayFormat.Plural(uploads, "upload")@(links > 0 ? $" and {DisplayFormat.Plural(links, "YouTube link")}" : "") · @DisplayFormat.FileSize(totalBytes) · @DisplayFormat.Duration(totalSeconds) of footage</text>
+        }
+        else
+        {
+          <text>Everything you upload here can go into playlists and schedules.</text>
+        }
+      </p>
     </div>
+    <div class="page-head__actions">
+      <a class="btn btn--secondary" href="/portal/youtube"><i class="bi bi-youtube" aria-hidden="true"></i>Add YouTube link</a>
+      <button type="button" class="btn btn--primary" onclick="openVideoPicker(event)"><i class="bi bi-arrow-up-circle" aria-hidden="true"></i>Upload videos</button>
+    </div>
+  </header>
 
-    <div class="video-stat-actions video-metric-grid">
-      <article class="video-metric-card">
-        <span><i class="bi bi-collection-play"></i></span>
-        <div><strong>@Model.Count</strong><small>Tổng video</small></div>
-      </article>
-      <article class="video-metric-card">
-        <span><i class="bi bi-sd-card"></i></span>
-        <div><strong>@totalSizeMb MB</strong><small>Tổng dung lượng</small></div>
-      </article>
+  <section class="dropzone" id="dropZone" role="button" tabindex="0" aria-describedby="dropZoneHint" aria-label="Upload videos: drop files here or press Enter to choose" onclick="openVideoPicker(event)" onkeydown="onDropZoneKeydown(event)" ondragover="onDropDragOver(event)" ondragleave="onDropDragLeave(event)" ondrop="onDropFile(event)">
+    <input type="file" id="videoFile" accept="video/*" multiple onchange="onFileSelect(this)" hidden />
+    <span class="dropzone__icon" aria-hidden="true"><i class="bi bi-cloud-arrow-up"></i></span>
+    <div class="dropzone__copy">
+      <p class="dropzone__title">Drop videos here, or <span class="dropzone__link">choose files</span></p>
+      <p class="muted" id="dropZoneHint">MP4, MOV or WebM, up to 50 MB each. We capture a thumbnail for you.</p>
     </div>
+    <div class="dropzone__status" id="uploadLoading" hidden aria-live="polite"><span class="spinner" aria-hidden="true"></span><span id="uploadLoadingText">Uploading…</span></div>
   </section>
+  <ul id="uploadQueueList" class="upload-queue" hidden aria-live="polite"></ul>
 
-  <section class="video-library-card">
-    <header class="video-library-head">
-      <div>
-        <h2>Danh sách video (@Model.Count)</h2>
-        <p>Dùng xóa hàng loạt khi cần chọn nhiều video cùng lúc.</p>
-      </div>
-      <div class="video-tools">
-        <form method="get" action="/portal/videos" id="videoFilterForm" class="video-tools" style="gap:.6rem;">
-          <div class="search-box"><i class="bi bi-search"></i><input type="text" name="q" value="@videoQuery" placeholder="Tìm kiếm video..." /></div>
-          <select class="btn-soft fx-soft" name="sortBy" onchange="document.getElementById('videoFilterForm').submit()">
-            <option value="uploadedAt" selected="@(videoSortBy == "uploadedat")">Ngày tải lên</option>
-            <option value="fileName" selected="@(videoSortBy == "filename")">Tên video</option>
-            <option value="fileSize" selected="@(videoSortBy == "filesize")">Dung lượng</option>
+  <section class="library" id="videoLibrary" aria-labelledby="libraryTitle">
+    <div class="toolbar library__toolbar">
+      <h2 class="section-title" id="libraryTitle">Library <span class="muted">@Model.Count</span></h2>
+      <form method="get" action="/portal/videos" id="videoFilterForm" class="toolbar__form" role="search">
+        <label class="input-icon toolbar__search">
+          <span class="sr-only">Search videos</span>
+          <i class="bi bi-search" aria-hidden="true"></i>
+          <input class="input" type="search" name="q" value="@videoQuery" placeholder="Search by file name" />
+        </label>
+        <label class="toolbar__sort">
+          <span class="sr-only">Sort by</span>
+          <select class="select" name="sortBy" onchange="this.form.submit()">
+            <option value="uploadedAt" selected="@(videoSortBy == "uploadedat")">Upload date</option>
+            <option value="fileName" selected="@(videoSortBy == "filename")">Name</option>
+            <option value="fileSize" selected="@(videoSortBy == "filesize")">File size</option>
           </select>
-          <select class="btn-soft fx-soft" name="sortDir" onchange="document.getElementById('videoFilterForm').submit()">
-            <option value="desc" selected="@(videoSortDir == "desc")">Giảm dần</option>
-            <option value="asc" selected="@(videoSortDir == "asc")">Tăng dần</option>
+        </label>
+        <label class="toolbar__sort">
+          <span class="sr-only">Order</span>
+          <select class="select" name="sortDir" onchange="this.form.submit()">
+            <option value="desc" selected="@(videoSortDir == "desc")">@(videoSortBy == "filename" ? "Z to A" : videoSortBy == "filesize" ? "Largest first" : "Newest first")</option>
+            <option value="asc" selected="@(videoSortDir == "asc")">@(videoSortBy == "filename" ? "A to Z" : videoSortBy == "filesize" ? "Smallest first" : "Oldest first")</option>
           </select>
-          <button type="submit" class="u-hidden" aria-hidden="true">submit</button>
-        </form>
-        <button class="btn-soft danger" type="button" id="toggleDeleteModeBtn" onclick="startBatchDeleteMode()" disabled="@(!Model.Any())"><i class="bi bi-trash3"></i>Xóa hàng loạt</button>
-        <div id="deleteActions" class="bulk-delete-actions" aria-live="polite">
-          <span id="selectedDeleteCount" class="bulk-delete-count">0 video đã chọn</span>
-          <button type="button" class="btn-soft fx-soft" onclick="cancelDeleteMode()">Hủy</button>
-          <button type="button" class="btn-soft danger" onclick="confirmBatchDelete()"><i class="bi bi-trash3"></i>Xóa</button>
-        </div>
-      </div>
-    </header>
+        </label>
+      </form>
+      <button class="btn btn--secondary" type="button" id="toggleDeleteModeBtn" onclick="startBatchDeleteMode()" disabled="@(!Model.Any())"><i class="bi bi-check2-square" aria-hidden="true"></i>Select</button>
+    </div>
+
+    <div class="bulkbar" id="deleteActions" hidden>
+      <span id="selectedDeleteCount" aria-live="polite">0 selected</span>
+      <span class="spacer"></span>
+      <button type="button" class="btn btn--ghost btn--sm" onclick="cancelDeleteMode()">Cancel</button>
+      <button type="button" class="btn btn--danger-solid btn--sm" onclick="confirmBatchDelete()"><i class="bi bi-trash3" aria-hidden="true"></i>Delete selected</button>
+    </div>
 
     @if (!Model.Any())
     {
-      <div class="empty-box video-empty-min">Chưa có video nào trong thư viện.</div>
+      <div class="card">
+        @if (string.IsNullOrWhiteSpace(videoQuery))
+        {
+          <div class="empty">
+            <div class="empty__icon"><i class="bi bi-film" aria-hidden="true"></i></div>
+            <p class="empty__title">Your library is empty</p>
+            <p class="empty__text">Upload your first ad above. Short loops of 10 to 30 seconds work best on vending screens.</p>
+          </div>
+        }
+        else
+        {
+          <div class="empty">
+            <div class="empty__icon"><i class="bi bi-search" aria-hidden="true"></i></div>
+            <p class="empty__title">No videos match “@videoQuery”</p>
+            <a class="btn btn--secondary" href="/portal/videos">Clear search</a>
+          </div>
+        }
+      </div>
     }
     else
     {
-      <div class="video-list">
-          @foreach (var video in Model)
-          {
-            var playlists = video.PlaylistItems.Select(i => i.Playlist).DistinctBy(p => p.Id).ToList();
-            <article class="video-list-row fx-list-row" onclick="toggleRowSelection(event, this)">
-              <div class="col-check delete-col">
-                <label class="bulk-check" title="Chọn video để xóa hàng loạt" onclick="event.stopPropagation()">
-                  <input type="checkbox" class="delete-check" value="@video.Id" onchange="onDeleteCheckChange(this)" />
-                  <span class="bulk-check-box"><i class="bi bi-check2"></i></span>
-                </label>
-              </div>
-              <div class="col-media">
-                <img src="@(string.IsNullOrWhiteSpace(video.ThumbnailUrl) ? videoPlaceholder : video.ThumbnailUrl)" onerror="this.onerror=null;this.src='@videoPlaceholder';" alt="thumb" />
-                <div>
-                  <strong title="@video.FileName">@video.FileName</strong>
-                  <small>Video thư viện</small>
-                </div>
-              </div>
-              <div class="video-row-meta"><strong>@(video.FileSize / 1024 / 1024) MB</strong><small>Dung lượng</small></div>
-	              <div class="video-row-meta"><strong>@VietnamTimeFormatter.FormatUtc(video.UploadedAt, "dd/MM/yyyy")</strong><small>Ngày tải lên</small></div>
-              <div class="video-row-meta"><strong>@playlists.Count playlist</strong><small>Đang sử dụng</small></div>
-              <div class="col-actions">
-                <button class="icon-btn" title="Xem"><i class="bi bi-eye"></i></button>
-                <form method="post" action="/portal/videos/delete" class="u-inline">
+      <ul class="media-grid">
+        @foreach (var video in Model)
+        {
+          var playlistNames = video.PlaylistItems.Select(i => i.Playlist).Where(p => p != null).DistinctBy(p => p.Id).Select(p => p.Name).ToList();
+          var isYouTube = video.MediaType == MediaType.YouTube;
+          <li class="media-card video-list-row" onclick="toggleRowSelection(event, this)">
+            <label class="media-card__select" onclick="event.stopPropagation()">
+              <input type="checkbox" class="delete-check" value="@video.Id" onchange="onDeleteCheckChange(this)" aria-label="Select @video.FileName" />
+            </label>
+            <button type="button" class="thumb media-card__thumb" data-preview-src="@video.FileUrl" data-preview-name="@video.FileName" data-preview-youtube="@(isYouTube ? "true" : "false")" aria-label="Preview @video.FileName">
+              <img src="@(string.IsNullOrWhiteSpace(video.ThumbnailUrl) ? placeholder : video.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" />
+              <span class="media-card__play" aria-hidden="true"><i class="bi bi-play-fill"></i></span>
+              @if (isYouTube)
+              {
+                <span class="media-card__tag"><i class="bi bi-youtube" aria-hidden="true"></i>YouTube</span>
+              }
+              else if (video.DurationSeconds.HasValue)
+              {
+                <span class="media-card__tag">@DisplayFormat.Duration(video.DurationSeconds)</span>
+              }
+            </button>
+            <div class="media-card__body">
+              <p class="media-card__name truncate" title="@video.FileName">@video.FileName</p>
+              <p class="media-card__meta muted">@(isYouTube ? "YouTube" : DisplayFormat.FileSize(video.FileSize)) · Added @DisplayFormat.ShortDate(video.UploadedAt)</p>
+              <p class="media-card__use @(playlistNames.Any() ? "" : "muted")" title="@string.Join(", ", playlistNames)">
+                @if (playlistNames.Any())
+                {
+                  <i class="bi bi-collection-play" aria-hidden="true"></i>@($"In {DisplayFormat.Plural(playlistNames.Count, "playlist")}")
+                }
+                else
+                {
+                  <text>Not in a playlist</text>
+                }
+              </p>
+            </div>
+            <div class="media-card__menu menu-wrap" onclick="event.stopPropagation()">
+              <button type="button" class="btn btn--ghost btn--sm btn--icon" data-menu-toggle aria-expanded="false" aria-controls="videoMenu-@video.Id" aria-label="More actions for @video.FileName"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
+              <div class="menu" id="videoMenu-@video.Id">
+                <a class="menu__item" href="@video.FileUrl" target="_blank" rel="noopener noreferrer"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>@(isYouTube ? "Open on YouTube" : "Open file")</a>
+                <div class="menu__sep"></div>
+                <form method="post" action="/portal/videos/delete">
                   @Html.AntiForgeryToken()
                   <input type="hidden" name="videoId" value="@video.Id" />
-                  <button class="icon-btn danger-outline" type="submit" title="Xóa video" aria-label="Xóa video @video.FileName" onclick="return confirm('Bạn có chắc muốn xóa video này?')"><i class="bi bi-trash3"></i></button>
+                  <button class="menu__item menu__item--danger" type="submit" data-confirm="Delete “@video.FileName”?" data-confirm-detail="@(playlistNames.Any() ? "It's in " + string.Join(", ", playlistNames) + ". Videos used by a playlist or schedule can't be deleted until you remove them there." : "It will be removed from your library for good.")" data-confirm-action="Delete video"><i class="bi bi-trash3" aria-hidden="true"></i>Delete</button>
                 </form>
               </div>
-            </article>
-          }
-      </div>
-      <div class="video-list-foot">Hiển thị 1 đến @Model.Count của @Model.Count video</div>
+            </div>
+          </li>
+        }
+      </ul>
     }
   </section>
 </div>
 
+<div class="modal" id="previewModal" hidden role="dialog" aria-modal="true" aria-labelledby="previewTitle">
+  <div class="modal__scrim" data-modal-close></div>
+  <div class="modal__panel modal__panel--wide">
+    <div class="modal__head">
+      <div><h2 class="modal__title" id="previewTitle">Preview</h2></div>
+      <button type="button" class="btn btn--ghost btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    </div>
+    <div class="modal__body">
+      <video class="preview-video" id="previewVideo" controls playsinline preload="metadata"></video>
+    </div>
+  </div>
+</div>
+
+@section Scripts {
 <script>
-  const maxUploadBytes = 50 * 1024 * 1024;
-  const uploadQueue = [];
-  let uploadQueueSeq = 0;
-  let uploadInProgress = false;
+  (function () {
+    var maxUploadBytes = 50 * 1024 * 1024;
+    var uploadQueue = [];
+    var uploadQueueSeq = 0;
+    var uploadInProgress = false;
 
-  var uploadLoadingEl = document.getElementById('uploadLoading');
-  if (uploadLoadingEl) {
-    uploadLoadingEl.classList.add('u-hidden');
-    uploadLoadingEl.style.display = 'none';
-  }
+    window.openVideoPicker = function (event) {
+      if (event && event.target && event.target.id === "videoFile") return;
+      if (event) { event.preventDefault(); event.stopPropagation(); }
+      if (document.getElementById("dropZone").classList.contains("is-uploading")) return;
+      document.getElementById("videoFile").click();
+    };
 
-  function openVideoPicker(event) {
-    if (event?.target?.id === 'videoFile') return;
-    if (event) {
-      event.preventDefault();
-      event.stopPropagation();
+    window.onDropZoneKeydown = function (event) {
+      if (event.key === "Enter" || event.key === " ") window.openVideoPicker(event);
+    };
+
+    window.onFileSelect = function (input) {
+      var files = Array.prototype.slice.call(input.files || []);
+      input.value = "";
+      if (files.length) enqueueFiles(files);
+    };
+
+    function enqueueFiles(files) {
+      var added = 0;
+      files.forEach(function (file) {
+        if (file.type && file.type.indexOf("video/") !== 0) { addQueueItem(file, "failed", "Not a video file"); return; }
+        if (file.size > maxUploadBytes) { addQueueItem(file, "failed", "Larger than 50 MB"); return; }
+        addQueueItem(file, "pending", "");
+        added++;
+      });
+      renderQueue();
+      if (added > 0) processQueue();
     }
-    var dropZone = document.getElementById('dropZone');
-    if (dropZone?.classList.contains('uploading')) return;
-    document.getElementById('videoFile')?.click();
-  }
 
-  function onDropZoneKeydown(event) {
-    if (event.key === 'Enter' || event.key === ' ') {
-      openVideoPicker(event);
+    function addQueueItem(file, status, message) {
+      uploadQueue.push({ id: ++uploadQueueSeq, file: file, name: file.name, size: formatSize(file.size), status: status, message: message || "" });
     }
-  }
 
-  function onFileSelect(input) {
-    var files = Array.from(input.files || []);
-    input.value = '';
-    if (!files.length) return;
-    enqueueFiles(files);
-  }
+    function formatSize(bytes) {
+      return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1024)) + " KB";
+    }
 
-  function enqueueFiles(files) {
-    var added = 0;
-    files.forEach(function(file) {
-      if (file.type && !file.type.startsWith('video/')) {
-        addQueueItem(file, 'failed', 'Chỉ hỗ trợ file video');
-        return;
+    function setItemStatus(id, status, message) {
+      var item = uploadQueue.find(function (x) { return x.id === id; });
+      if (!item) return;
+      item.status = status;
+      item.message = message || "";
+      renderQueue();
+    }
+
+    var STATUS = {
+      pending: { icon: "bi-hourglass-split", text: "Waiting" },
+      uploading: { icon: "bi-arrow-repeat", text: "Uploading" },
+      success: { icon: "bi-check-circle-fill", text: "Uploaded" },
+      failed: { icon: "bi-x-circle-fill", text: "Failed" }
+    };
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
+    }
+
+    function renderQueue() {
+      var list = document.getElementById("uploadQueueList");
+      list.hidden = !uploadQueue.length;
+      list.innerHTML = uploadQueue.map(function (item) {
+        var s = STATUS[item.status];
+        return '<li class="upload-item is-' + item.status + '">'
+          + '<i class="bi ' + s.icon + '" aria-hidden="true"></i>'
+          + '<span class="upload-item__name truncate" title="' + escapeHtml(item.name) + '">' + escapeHtml(item.name) + '</span>'
+          + '<span class="upload-item__meta">' + item.size + ' · ' + s.text + (item.message ? ': ' + escapeHtml(item.message) : '') + '</span>'
+          + '</li>';
+      }).join("");
+    }
+
+    function setUploadState(isUploading, label) {
+      document.getElementById("uploadLoading").hidden = !isUploading;
+      if (label) document.getElementById("uploadLoadingText").textContent = label;
+      document.getElementById("dropZone").classList.toggle("is-uploading", isUploading);
+    }
+
+    function readUploadError(xhr) {
+      if (xhr.status === 401) return "Your session expired. Sign in again.";
+      if (xhr.status === 413) return "Larger than 50 MB";
+      try {
+        var data = xhr.responseText ? JSON.parse(xhr.responseText) : {};
+        return data.message || "Upload failed";
+      } catch (e) {
+        return "Upload failed";
       }
-      if (file.size > maxUploadBytes) {
-        addQueueItem(file, 'failed', 'File phải nhỏ hơn 50MB');
-        return;
-      }
-      addQueueItem(file, 'pending', '');
-      added++;
-    });
-    renderQueue();
-    if (added > 0) processQueue();
-  }
-
-  function addQueueItem(file, status, message) {
-    uploadQueue.push({
-      id: ++uploadQueueSeq,
-      file: file,
-      name: file.name,
-      sizeMb: (file.size / 1024 / 1024).toFixed(1),
-      status: status,
-      message: message || ''
-    });
-  }
-
-  function setItemStatus(id, status, message) {
-    var item = uploadQueue.find(function(x) { return x.id === id; });
-    if (!item) return;
-    item.status = status;
-    item.message = message || '';
-    renderQueue();
-  }
-
-  function renderQueue() {
-    var list = document.getElementById('uploadQueueList');
-    if (!list) return;
-    if (!uploadQueue.length) {
-      list.innerHTML = '';
-      list.classList.add('u-hidden');
-      return;
     }
-    list.classList.remove('u-hidden');
-    list.innerHTML = uploadQueue.map(function(item) {
-      var icon = '';
-      var statusText = '';
-      if (item.status === 'pending') { icon = 'bi-hourglass-split'; statusText = 'Đang chờ'; }
-      else if (item.status === 'uploading') { icon = 'bi-arrow-repeat'; statusText = 'Đang tải'; }
-      else if (item.status === 'success') { icon = 'bi-check-circle-fill'; statusText = 'Thành công'; }
-      else if (item.status === 'failed') { icon = 'bi-x-circle-fill'; statusText = 'Thất bại' + (item.message ? ': ' + escapeHtml(item.message) : ''); }
-      return '<li class="upload-queue-item upload-queue-' + item.status + '">'
-        + '<i class="bi ' + icon + '"></i>'
-        + '<div class="upload-queue-meta">'
-        +   '<strong title="' + escapeHtml(item.name) + '">' + escapeHtml(item.name) + '</strong>'
-        +   '<small>' + item.sizeMb + ' MB · ' + statusText + '</small>'
-        + '</div>'
-        + '</li>';
-    }).join('');
-  }
 
-  function escapeHtml(str) {
-    return String(str).replace(/[&<>"']/g, function(c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-
-  function setUploadState(isUploading, label) {
-    var loading = document.getElementById('uploadLoading');
-    var loadingText = document.getElementById('uploadLoadingText');
-    var dropZone = document.getElementById('dropZone');
-    if (loading) {
-      loading.classList.toggle('u-hidden', !isUploading);
-      loading.style.display = isUploading ? 'flex' : 'none';
-    }
-    if (loadingText && label) loadingText.textContent = label;
-    dropZone?.classList.toggle('uploading', isUploading);
-  }
-
-  function readUploadError(xhr) {
-    if (xhr.status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
-    if (xhr.status === 413) return 'File vượt quá dung lượng 50MB.';
-    try {
-      var data = xhr.responseText ? JSON.parse(xhr.responseText) : {};
-      return data.message || 'Tải lên thất bại';
-    } catch {
-      return 'Tải lên thất bại';
-    }
-  }
-
-  async function processQueue() {
-    if (uploadInProgress) return;
-    uploadInProgress = true;
-    var hadSuccess = false;
-    try {
-      while (true) {
-        var next = uploadQueue.find(function(x) { return x.status === 'pending'; });
-        if (!next) break;
-        var pendingCount = uploadQueue.filter(function(x) { return x.status === 'pending'; }).length;
-        var totalActive = pendingCount + 1;
-        var doneCount = uploadQueue.filter(function(x) { return x.status === 'success' || x.status === 'failed'; }).length;
-        setUploadState(true, 'Đang tải video ' + (doneCount + 1) + '/' + (doneCount + totalActive));
-        setItemStatus(next.id, 'uploading');
-        try {
-          await uploadOne(next);
-          hadSuccess = true;
-        } catch (err) {
-          // setItemStatus đã được gọi trong uploadOne, chỉ cần tiếp tục.
+    async function processQueue() {
+      if (uploadInProgress) return;
+      uploadInProgress = true;
+      var hadSuccess = false;
+      try {
+        while (true) {
+          var next = uploadQueue.find(function (x) { return x.status === "pending"; });
+          if (!next) break;
+          var done = uploadQueue.filter(function (x) { return x.status === "success" || x.status === "failed"; }).length;
+          var total = done + uploadQueue.filter(function (x) { return x.status === "pending"; }).length;
+          setUploadState(true, "Uploading " + (done + 1) + " of " + total + "…");
+          setItemStatus(next.id, "uploading");
+          try { await uploadOne(next); hadSuccess = true; } catch (err) { /* status already set */ }
+        }
+      } finally {
+        setUploadState(false);
+        uploadInProgress = false;
+        var failures = uploadQueue.filter(function (x) { return x.status === "failed"; }).length;
+        var successes = uploadQueue.filter(function (x) { return x.status === "success"; }).length;
+        if (hadSuccess) {
+          await refreshLibrary();
+          if (failures === 0) window.showToast(successes === 1 ? "Your video is in the library." : successes + " videos are in the library.", "success", "Upload complete");
+          else window.showToast(successes + " uploaded, " + failures + " failed. See the list above.", "warning", "Upload finished with errors");
+        } else if (failures > 0) {
+          window.showToast(failures === 1 ? "The video couldn't be uploaded." : failures + " videos couldn't be uploaded.", "error", "Upload failed");
         }
       }
-    } finally {
-      setUploadState(false);
-      uploadInProgress = false;
-      var failures = uploadQueue.filter(function(x) { return x.status === 'failed'; }).length;
-      if (hadSuccess) {
-        await refreshLibrary();
-        if (failures === 0) {
-          window.showToast('Đã tải lên ' + uploadQueue.filter(function(x){return x.status==='success';}).length + ' video', 'success');
-        } else {
-          window.showToast('Tải xong, ' + failures + ' video thất bại', 'error');
-        }
-      } else if (failures > 0) {
-        window.showToast(failures + ' video thất bại', 'error');
-      }
     }
-  }
 
-  async function uploadOne(item) {
-    var thumbnailBlob = await createVideoThumbnail(item.file);
-    return new Promise(function(resolve, reject) {
-      var formData = new FormData();
-      formData.append('file', item.file);
-      if (thumbnailBlob) {
-        formData.append('thumbnail', thumbnailBlob, getThumbnailFileName(item.name));
-      }
-      var xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/portal/upload');
-      var token = window.getRequestVerificationToken?.() || '';
-      if (token) xhr.setRequestHeader('RequestVerificationToken', token);
-      xhr.onload = function() {
-        if (xhr.status >= 200 && xhr.status < 300) {
-          setItemStatus(item.id, 'success');
-          resolve();
-        } else {
-          setItemStatus(item.id, 'failed', readUploadError(xhr));
-          reject();
-        }
-      };
-      xhr.onerror = function() {
-        setItemStatus(item.id, 'failed', 'Lỗi mạng');
-        reject();
-      };
-      xhr.onabort = function() {
-        setItemStatus(item.id, 'failed', 'Đã hủy');
-        reject();
-      };
-      xhr.send(formData);
-    });
-  }
+    async function uploadOne(item) {
+      var thumbnailBlob = await createVideoThumbnail(item.file);
+      return new Promise(function (resolve, reject) {
+        var formData = new FormData();
+        formData.append("file", item.file);
+        if (thumbnailBlob) formData.append("thumbnail", thumbnailBlob, getThumbnailFileName(item.name));
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", "/api/portal/upload");
+        var token = window.getRequestVerificationToken();
+        if (token) xhr.setRequestHeader("RequestVerificationToken", token);
+        xhr.onload = function () {
+          if (xhr.status >= 200 && xhr.status < 300) { setItemStatus(item.id, "success"); resolve(); }
+          else { setItemStatus(item.id, "failed", readUploadError(xhr)); reject(); }
+        };
+        xhr.onerror = function () { setItemStatus(item.id, "failed", "Network error"); reject(); };
+        xhr.onabort = function () { setItemStatus(item.id, "failed", "Cancelled"); reject(); };
+        xhr.send(formData);
+      });
+    }
 
-  function getThumbnailFileName(fileName) {
-    var baseName = String(fileName || 'video').replace(/\.[^/.]+$/, '') || 'video';
-    return baseName + '.thumb.jpg';
-  }
+    function getThumbnailFileName(fileName) {
+      var baseName = String(fileName || "video").replace(/\.[^/.]+$/, "") || "video";
+      return baseName + ".thumb.jpg";
+    }
 
-  function createVideoThumbnail(file) {
-    return new Promise(function(resolve) {
-      if (!file || typeof URL === 'undefined' || typeof document === 'undefined') {
-        resolve(null);
-        return;
-      }
+    function createVideoThumbnail(file) {
+      return new Promise(function (resolve) {
+        if (!file || typeof URL === "undefined") { resolve(null); return; }
+        var objectUrl = URL.createObjectURL(file);
+        var video = document.createElement("video");
+        var settled = false;
+        var timeoutId = window.setTimeout(function () { finish(null); }, 10000);
 
-      var objectUrl = URL.createObjectURL(file);
-      var video = document.createElement('video');
-      var settled = false;
-      var timeoutId = window.setTimeout(function() { finish(null); }, 10000);
-
-      function finish(blob) {
-        if (settled) return;
-        settled = true;
-        window.clearTimeout(timeoutId);
-        video.removeAttribute('src');
-        video.load();
-        URL.revokeObjectURL(objectUrl);
-        resolve(blob);
-      }
-
-      video.preload = 'metadata';
-      video.muted = true;
-      video.playsInline = true;
-      video.onerror = function() { finish(null); };
-      video.onloadedmetadata = function() {
-        if (!Number.isFinite(video.duration) || video.duration <= 0 || video.videoWidth <= 0 || video.videoHeight <= 0) {
-          finish(null);
-          return;
+        function finish(blob) {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timeoutId);
+          video.removeAttribute("src");
+          video.load();
+          URL.revokeObjectURL(objectUrl);
+          resolve(blob);
         }
 
-        var targetTime = Math.min(video.duration - 0.05, Math.max(0.05, video.duration / 2));
-        video.currentTime = Math.max(0, targetTime);
-      };
-      video.onseeked = function() {
-        try {
-          var maxWidth = 640;
-          var scale = Math.min(1, maxWidth / video.videoWidth);
-          var canvas = document.createElement('canvas');
-          canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
-          canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
-          var context = canvas.getContext('2d');
-          if (!context) {
+        video.preload = "metadata";
+        video.muted = true;
+        video.playsInline = true;
+        video.onerror = function () { finish(null); };
+        video.onloadedmetadata = function () {
+          if (!Number.isFinite(video.duration) || video.duration <= 0 || video.videoWidth <= 0 || video.videoHeight <= 0) { finish(null); return; }
+          video.currentTime = Math.max(0, Math.min(video.duration - 0.05, Math.max(0.05, video.duration / 2)));
+        };
+        video.onseeked = function () {
+          try {
+            var scale = Math.min(1, 640 / video.videoWidth);
+            var canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+            canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+            var context = canvas.getContext("2d");
+            if (!context) { finish(null); return; }
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob(function (blob) { finish(blob && blob.size <= 512 * 1024 ? blob : null); }, "image/jpeg", 0.82);
+          } catch (e) {
             finish(null);
-            return;
           }
+        };
+        video.src = objectUrl;
+      });
+    }
 
-          context.drawImage(video, 0, 0, canvas.width, canvas.height);
-          canvas.toBlob(function(blob) {
-            finish(blob && blob.size <= 512 * 1024 ? blob : null);
-          }, 'image/jpeg', 0.82);
-        } catch {
-          finish(null);
-        }
-      };
-
-      video.src = objectUrl;
-    });
-  }
-
-  async function refreshLibrary() {
-    try {
-      const res = await fetch(window.location.href, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' });
-      const html = await res.text();
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(html, 'text/html');
-      const newLibrary = doc.querySelector('.video-library-card');
-      const newStats = doc.querySelector('.video-stat-actions');
-      if (newLibrary) {
-        const currentLibrary = document.querySelector('.video-library-card');
-        if (currentLibrary) currentLibrary.replaceWith(newLibrary);
+    async function refreshLibrary() {
+      try {
+        var res = await fetch(window.location.href, { headers: { "X-Requested-With": "XMLHttpRequest" }, credentials: "same-origin" });
+        var doc = new DOMParser().parseFromString(await res.text(), "text/html");
+        ["videoLibrary", "videoStats"].forEach(function (id) {
+          var fresh = doc.getElementById(id);
+          var current = document.getElementById(id);
+          if (fresh && current) current.replaceWith(fresh);
+        });
+        resetBatchDeleteMode();
+      } catch (e) {
+        /* the upload itself succeeded; a manual reload shows it */
       }
-      if (newStats) {
-        const currentStats = document.querySelector('.video-stat-actions');
-        if (currentStats) currentStats.replaceWith(newStats);
-      }
-      window.refreshCustomSelects?.();
+    }
+
+    window.onDropDragOver = function (event) { event.preventDefault(); document.getElementById("dropZone").classList.add("is-over"); };
+    window.onDropDragLeave = function (event) { event.preventDefault(); document.getElementById("dropZone").classList.remove("is-over"); };
+    window.onDropFile = function (event) {
+      event.preventDefault();
+      document.getElementById("dropZone").classList.remove("is-over");
+      var files = Array.prototype.slice.call((event.dataTransfer && event.dataTransfer.files) || []);
+      if (files.length) enqueueFiles(files);
+    };
+
+    // Batch delete
+    function library() { return document.getElementById("videoLibrary"); }
+    window.startBatchDeleteMode = function () {
+      library().classList.add("is-selecting");
+      document.getElementById("deleteActions").hidden = false;
+      updateBatchDeleteCount();
+    };
+    window.cancelDeleteMode = function () {
+      document.querySelectorAll(".delete-check").forEach(function (cb) { cb.checked = false; });
       resetBatchDeleteMode();
-    } catch {
-      // Refresh thất bại không cần báo, batch đã xong.
+    };
+    function resetBatchDeleteMode() {
+      library().classList.remove("is-selecting");
+      document.getElementById("deleteActions").hidden = true;
+      document.querySelectorAll(".media-card.is-selected").forEach(function (row) { row.classList.remove("is-selected"); });
+      updateBatchDeleteCount();
     }
-  }
-
-
-  function onDropDragOver(event) {
-    event.preventDefault();
-    document.getElementById('dropZone').classList.add('drag-over');
-  }
-
-  function onDropDragLeave(event) {
-    event.preventDefault();
-    document.getElementById('dropZone').classList.remove('drag-over');
-  }
-
-  function onDropFile(event) {
-    event.preventDefault();
-    document.getElementById('dropZone').classList.remove('drag-over');
-    var files = Array.from(event.dataTransfer?.files || []);
-    if (!files.length) return;
-    enqueueFiles(files);
-  }
-
-  function startBatchDeleteMode() {
-    var card = document.querySelector('.video-library-card');
-    if (!card) return;
-    card.classList.add('batch-delete-mode');
-    updateBatchDeleteCount();
-  }
-
-  function cancelDeleteMode() {
-    document.querySelectorAll('.delete-check').forEach(cb => cb.checked = false);
-    resetBatchDeleteMode();
-  }
-
-  function resetBatchDeleteMode() {
-    document.querySelector('.video-library-card')?.classList.remove('batch-delete-mode');
-    document.querySelectorAll('.video-list-row.selected').forEach(row => row.classList.remove('selected'));
-    updateBatchDeleteCount();
-  }
-
-  function onDeleteCheckChange(input) {
-    input.closest('.video-list-row')?.classList.toggle('selected', input.checked);
-    updateBatchDeleteCount();
-  }
-
-  function toggleRowSelection(event, row) {
-    if (!document.querySelector('.video-library-card')?.classList.contains('batch-delete-mode')) return;
-    if (event.target.closest('button, a, input, label, form, .col-actions')) return;
-    var checkbox = row.querySelector('.delete-check');
-    if (!checkbox) return;
-    checkbox.checked = !checkbox.checked;
-    onDeleteCheckChange(checkbox);
-  }
-
-  function updateBatchDeleteCount() {
-    const selected = document.querySelectorAll('.delete-check:checked').length;
-    const countEl = document.getElementById('selectedDeleteCount');
-    if (countEl) countEl.textContent = selected + ' video đã chọn';
-  }
-
-  function confirmBatchDelete() {
-    const selected = Array.from(document.querySelectorAll('.delete-check:checked')).map(x => x.value);
-    if (!selected.length) { window.showToast('Chọn ít nhất 1 video', 'error'); return; }
-    if (!confirm('Xóa ' + selected.length + ' video đã chọn?')) return;
-    const form = document.createElement('form'); form.method = 'post'; form.action = '/portal/videos/batch-delete';
-    const token = window.getRequestVerificationToken?.() || '';
-    if (token) {
-      const csrf = document.createElement('input');
-      csrf.type = 'hidden';
-      csrf.name = '__RequestVerificationToken';
-      csrf.value = token;
-      form.appendChild(csrf);
+    window.onDeleteCheckChange = function (input) {
+      input.closest(".media-card").classList.toggle("is-selected", input.checked);
+      updateBatchDeleteCount();
+    };
+    window.toggleRowSelection = function (event, row) {
+      if (!library().classList.contains("is-selecting")) return;
+      if (event.target.closest("button, a, input, label, form, .media-card__menu")) {
+        if (event.target.closest(".media-card__thumb")) event.preventDefault(); else return;
+      }
+      var checkbox = row.querySelector(".delete-check");
+      checkbox.checked = !checkbox.checked;
+      window.onDeleteCheckChange(checkbox);
+    };
+    function updateBatchDeleteCount() {
+      var selected = document.querySelectorAll(".delete-check:checked").length;
+      document.getElementById("selectedDeleteCount").textContent = selected + " selected";
     }
-    selected.forEach(id => { const i = document.createElement('input'); i.type='hidden'; i.name='videoIds'; i.value=id; form.appendChild(i); });
-    document.body.appendChild(form); form.submit();
-  }
+    window.confirmBatchDelete = function () {
+      var selected = Array.prototype.map.call(document.querySelectorAll(".delete-check:checked"), function (x) { return x.value; });
+      if (!selected.length) { window.showToast("Select at least one video first.", "warning"); return; }
+      var trigger = document.createElement("button");
+      trigger.setAttribute("data-confirm", "Delete " + selected.length + (selected.length === 1 ? " video?" : " videos?"));
+      trigger.setAttribute("data-confirm-detail", "Videos used by a playlist or schedule can't be deleted until you remove them there.");
+      trigger.setAttribute("data-confirm-action", "Delete videos");
+      VendAD.confirm(trigger, function () {
+        var form = document.createElement("form");
+        form.method = "post";
+        form.action = "/portal/videos/batch-delete";
+        var csrf = document.createElement("input");
+        csrf.type = "hidden"; csrf.name = "__RequestVerificationToken"; csrf.value = window.getRequestVerificationToken();
+        form.appendChild(csrf);
+        selected.forEach(function (id) { var i = document.createElement("input"); i.type = "hidden"; i.name = "videoIds"; i.value = id; form.appendChild(i); });
+        document.body.appendChild(form);
+        form.submit();
+      });
+    };
+
+    // Preview
+    document.addEventListener("click", function (event) {
+      var thumb = event.target.closest(".media-card__thumb");
+      if (!thumb || library().classList.contains("is-selecting")) return;
+      if (thumb.dataset.previewYoutube === "true") { window.open(thumb.dataset.previewSrc, "_blank", "noopener"); return; }
+      document.getElementById("previewTitle").textContent = thumb.dataset.previewName;
+      var video = document.getElementById("previewVideo");
+      video.src = thumb.dataset.previewSrc;
+      VendAD.openModal("previewModal", thumb);
+      video.play().catch(function () {});
+    });
+    document.getElementById("previewModal").addEventListener("modal:close", function () {
+      var video = document.getElementById("previewVideo");
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    });
+  })();
 </script>
+}

@@ -37,7 +37,7 @@ public class MobileRateLimitAttribute : Attribute, IAsyncActionFilter
         context.Result = new ObjectResult(new
         {
             success = false,
-            message = "Thiết bị gửi yêu cầu quá nhanh. Vui lòng thử lại sau.",
+            message = "Too many requests from this device. Try again shortly.",
             retryAfterSeconds = result.RetryAfterSeconds
         })
         {

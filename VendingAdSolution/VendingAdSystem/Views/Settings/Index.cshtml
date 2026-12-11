@@ -1,18 +1,47 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
-    ViewData["Title"] = "Cài đặt";
+    ViewData["Title"] = "Settings";
+    var onlineTtl = Configuration.GetValue<int?>("DevicePresence:OnlineTtlSeconds") ?? 90;
+    var onlineText = onlineTtl % 60 == 0 ? $"{onlineTtl / 60} min" : $"{onlineTtl} seconds";
 }
 
-<div class="page-header">
-  <div>
-    <h1 class="page-title">Cài đặt</h1>
-    <p class="page-subtitle">Thiết lập hệ thống sẽ được bổ sung trong các bước tiếp theo.</p>
-  </div>
-</div>
+<div class="settings-page">
+  <header class="page-head">
+    <div>
+      <h1 class="page-title">Settings</h1>
+      <p class="page-sub">How this VendAD workspace is set up. These values are configured on the server.</p>
+    </div>
+  </header>
 
-<div class="card surface">
-  <div class="empty-state">
-    <div class="empty-state-icon">•</div>
-    <p>Sẽ cập nhật tính năng sau.</p>
-    <p class="text-sm text-muted">Khu vực cài đặt đang được tạm ẩn để hoàn thiện cấu hình hệ thống.</p>
+  <div class="settings-grid">
+    <section class="panel" aria-labelledby="timeTitle">
+      <header class="panel__head"><h2 class="panel__title" id="timeTitle">Time</h2></header>
+      <dl class="kv">
+        <div><dt>Time zone</dt><dd>Ho Chi Minh City (UTC+7)</dd></div>
+        <div><dt>Schedule windows</dt><dd>Start and end on the same day</dd></div>
+        <div><dt>Date format</dt><dd>Dec 11, 2026 · 24-hour time</dd></div>
+      </dl>
+      <p class="muted panel__note">Every date and time in VendAD, including schedule windows, is in this time zone.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="devicesTitle">
+      <header class="panel__head"><h2 class="panel__title" id="devicesTitle">Devices</h2></header>
+      <dl class="kv">
+        <div><dt>Shown as online for</dt><dd>@onlineText after a check-in</dd></div>
+        <div><dt>Pairing</dt><dd>6-digit code shown on the player</dd></div>
+        <div><dt>Player updates</dt><dd>Published by administrators</dd></div>
+      </dl>
+      <p class="muted panel__note">A device that misses its check-ins for longer shows as offline and appears in notifications.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="uploadsTitle">
+      <header class="panel__head"><h2 class="panel__title" id="uploadsTitle">Uploads</h2></header>
+      <dl class="kv">
+        <div><dt>Formats</dt><dd>MP4, MOV, WebM</dd></div>
+        <div><dt>Largest file</dt><dd>50 MB</dd></div>
+        <div><dt>YouTube</dt><dd>watch, youtu.be and Shorts links</dd></div>
+      </dl>
+      <p class="muted panel__note">Short loops of 10 to 30 seconds read best on vending screens.</p>
+    </section>
   </div>
 </div>

@@ -58,7 +58,7 @@ public sealed class DeviceCredentialService : IDeviceCredentialService
     {
         var device = await _devices.GetByIdAsync(deviceId);
         if (device == null)
-            return new DeviceSecretRotationResult(false, "Không tìm thấy thiết bị.");
+            return new DeviceSecretRotationResult(false, "That device no longer exists.");
 
         var secret = GenerateSecret();
         AssignSecret(device, secret, utcNow);
@@ -76,7 +76,7 @@ public sealed class DeviceCredentialService : IDeviceCredentialService
 
         return new DeviceSecretRotationResult(
             true,
-            "Đã cấp lại secret cho thiết bị.",
+            "New device secret issued.",
             device.Id,
             device.DeviceCode,
             secret);
@@ -86,7 +86,7 @@ public sealed class DeviceCredentialService : IDeviceCredentialService
     {
         var device = await _devices.GetByIdAsync(deviceId);
         if (device == null)
-            return new DeviceSecretRevokeResult(false, "Không tìm thấy thiết bị.");
+            return new DeviceSecretRevokeResult(false, "That device no longer exists.");
 
         device.DeviceSecretHash = null;
         device.DeviceSecretRevokedAt = utcNow;
@@ -104,7 +104,7 @@ public sealed class DeviceCredentialService : IDeviceCredentialService
 
         return new DeviceSecretRevokeResult(
             true,
-            "Đã thu hồi secret của thiết bị.",
+            "Device secret revoked.",
             device.Id,
             device.DeviceCode);
     }

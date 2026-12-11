@@ -1,4 +1,4 @@
-/* Direction B - sign in */
+/* VendAD sign in */
 .auth-b { display: grid; grid-template-columns: minmax(460px, 1fr) minmax(0, 1.25fr); min-height: 100vh; }
 .auth-brand { display: inline-flex; align-items: center; gap: 10px; }
 .auth-brand__mark { position: relative; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--ink); color: var(--bg); }

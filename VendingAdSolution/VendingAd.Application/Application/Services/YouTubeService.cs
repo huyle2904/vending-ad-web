@@ -26,19 +26,19 @@ public class YouTubeService : IYouTubeService
     public async Task<(bool Success, string Message)> AddYouTubeLinkAsync(string url, int userId)
     {
         if (string.IsNullOrWhiteSpace(url))
-            return (false, "Vui lòng nhập link YouTube.");
+            return (false, "Paste a YouTube link.");
 
         url = url.Trim();
 
         if (!TryValidateYouTubeUrl(url, out var normalizedUrl))
-            return (false, "Link YouTube không hợp lệ. Vui lòng kiểm tra lại.");
+            return (false, "That isn't a YouTube video link. Use a youtube.com/watch, youtu.be or Shorts link.");
 
         var videoId = ExtractVideoId(normalizedUrl!);
         var fileName = $"YouTube - {videoId}";
 
         var existing = await _mediaService.GetUserMediaAsync(userId);
         if (existing.Any(m => m.MediaType == MediaType.YouTube && m.FileUrl == normalizedUrl))
-            return (false, "Link YouTube này đã được thêm vào thư viện.");
+            return (false, "That video is already in your library.");
 
         var media = new Media
         {
@@ -55,7 +55,7 @@ public class YouTubeService : IYouTubeService
         await _mediaService.AddAsync(media);
         await _mediaService.SaveChangesAsync();
 
-        return (true, $"Đã thêm YouTube video vào thư viện.");
+        return (true, "YouTube video added to your library.");
     }
 
     public async Task<List<Media>> GetUserYouTubeLinksAsync(int userId)

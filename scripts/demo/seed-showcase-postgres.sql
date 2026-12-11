@@ -16,6 +16,7 @@
 -- The script prints the codes to keep online at the end.
 
 \set ON_ERROR_STOP on
+\encoding UTF8
 
 BEGIN;
 
@@ -71,7 +72,8 @@ INSERT INTO "Devices" (
 )
 SELECT
     d.code, d.name, d.location, NULL, NOW() - make_interval(days => d.claimed_days),
-    NULL, NOW() - make_interval(days => d.claimed_days), NULL,
+    -- A well-formed hash of a throwaway secret: the admin page shows an active secret, no real player can use it.
+    'AQAAAAIAAYagAAAAEDplMXplhQEWvSrv/Cq0ac83gz228/to+YagKhak0DMZTC7STAxXblx8LROyQoO1eQ==', NOW() - make_interval(days => d.claimed_days), NULL,
     CASE WHEN d.online THEN NOW() ELSE NOW() - d.offline_for END,
     TRUE, u.id, d.mode, d.local_file,
     CASE WHEN d.local_file IS NULL THEN NULL ELSE NOW() - INTERVAL '38 minutes' END,
@@ -81,6 +83,7 @@ ON CONFLICT ("DeviceCode") DO UPDATE SET
     "DeviceName" = EXCLUDED."DeviceName",
     "Location" = EXCLUDED."Location",
     "LastSeen" = EXCLUDED."LastSeen",
+    "DeviceSecretHash" = EXCLUDED."DeviceSecretHash",
     "UserId" = EXCLUDED."UserId",
     "PlaybackMode" = EXCLUDED."PlaybackMode",
     "LocalFileName" = EXCLUDED."LocalFileName",

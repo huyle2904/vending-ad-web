@@ -94,15 +94,15 @@ public class PortalApiController : ControllerBase
     public async Task<IActionResult> GetPlaylist(string deviceCode)
     {
         if (string.IsNullOrWhiteSpace(deviceCode))
-            return BadRequest(new { message = "Mã thiết bị là bắt buộc." });
+            return BadRequest(new { message = "Device code is required." });
 
         if (!await CanAccessDeviceEndpointAsync(deviceCode))
-            return Unauthorized(new { message = "Không có quyền truy cập thiết bị." });
+            return Unauthorized(new { message = "You don't have access to this device." });
 
         var items = await _playlistService.GetPlaylistAsync(deviceCode);
 
         if (items == null || !items.Any())
-            return NotFound(new { message = $"Không có lịch phát đang hoạt động cho thiết bị '{deviceCode}'." });
+            return NotFound(new { message = $"Nothing is scheduled on {deviceCode} right now." });
 
         return Ok(items);
     }
@@ -112,15 +112,15 @@ public class PortalApiController : ControllerBase
     public async Task<IActionResult> Heartbeat([FromBody] HeartbeatRequest req)
     {
         if (string.IsNullOrWhiteSpace(req.DeviceCode))
-            return BadRequest(new { message = "Mã thiết bị là bắt buộc." });
+            return BadRequest(new { message = "Device code is required." });
 
         if (!await CanAccessDeviceEndpointAsync(req.DeviceCode))
-            return Unauthorized(new { message = "Không có quyền truy cập thiết bị." });
+            return Unauthorized(new { message = "You don't have access to this device." });
 
         var device = await _deviceService.GetByCodeAsync(req.DeviceCode);
 
         if (device == null)
-            return NotFound(new { message = "Không tìm thấy thiết bị." });
+            return NotFound(new { message = "Device not found." });
 
         var utcNow = _timeService.UtcNow;
         await _devicePresenceService.MarkOnlineAsync(device.DeviceCode, utcNow);
@@ -139,11 +139,11 @@ public class PortalApiController : ControllerBase
     public async Task<IActionResult> RegisterDevice([FromBody] RegisterDeviceRequestDto request)
     {
         if (string.IsNullOrWhiteSpace(request.DeviceName))
-            return BadRequest(new { message = "Tên thiết bị là bắt buộc." });
+            return BadRequest(new { message = "Device name is required." });
 
         var normalizedDeviceName = request.DeviceName.Trim();
         if (normalizedDeviceName.Length > 100)
-            return BadRequest(new { message = "Tên thiết bị không được vượt quá 100 ký tự." });
+            return BadRequest(new { message = "Device name can be at most 100 characters." });
 
         var deviceCode = await _deviceService.GenerateDeviceCodeAsync(normalizedDeviceName);
         var utcNow = _timeService.UtcNow;
@@ -181,15 +181,15 @@ public class PortalApiController : ControllerBase
     public async Task<IActionResult> ForceOnline(string deviceCode)
     {
         if (string.IsNullOrWhiteSpace(deviceCode))
-            return BadRequest(new { message = "Mã thiết bị là bắt buộc." });
+            return BadRequest(new { message = "Device code is required." });
 
         var userId = _currentSession.UserId;
         if (userId == null || !await _deviceService.IsDeviceOwnedByUserAsync(deviceCode.Trim(), userId.Value))
-            return NotFound(new { message = "Không tìm thấy thiết bị." });
+            return NotFound(new { message = "Device not found." });
 
         var response = await _mobilePlaybackService.ForceOnlineAsync(deviceCode);
         if (response == null)
-            return NotFound(new { message = "Không tìm thấy thiết bị." });
+            return NotFound(new { message = "Device not found." });
 
         // Broadcast mode change to dashboard via SignalR
         await _hubContext.Clients.Group("dashboard").SendAsync("DeviceStatusUpdated", new

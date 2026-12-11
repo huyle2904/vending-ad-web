@@ -38,11 +38,11 @@ public class MobileApiController : ControllerBase
     public async Task<IActionResult> RegisterDevice([FromBody] RegisterDeviceRequestDto request)
     {
         if (string.IsNullOrWhiteSpace(request.DeviceName))
-            return BadRequest(new { message = "Tên thiết bị là bắt buộc." });
+            return BadRequest(new { message = "Device name is required." });
 
         var normalizedDeviceName = request.DeviceName.Trim();
         if (normalizedDeviceName.Length > 100)
-            return BadRequest(new { message = "Tên thiết bị không được vượt quá 100 ký tự." });
+            return BadRequest(new { message = "Device name can be at most 100 characters." });
 
         var utcNow = _timeService.UtcNow;
         var deviceSecret = _deviceCredentialService.GenerateSecret();
@@ -79,14 +79,14 @@ public class MobileApiController : ControllerBase
     public async Task<IActionResult> GetDevice(string deviceCode)
     {
         if (string.IsNullOrWhiteSpace(deviceCode))
-            return BadRequest(new { message = "Mã thiết bị là bắt buộc." });
+            return BadRequest(new { message = "Device code is required." });
 
         if (!await IsDeviceAuthenticatedAsync(deviceCode))
-            return Unauthorized(new { message = "Thông tin xác thực thiết bị không hợp lệ." });
+            return Unauthorized(new { message = "Invalid device credentials." });
 
         var response = await _mobilePlaybackService.GetDeviceAsync(deviceCode);
         if (response == null)
-            return NotFound(new { message = "Không tìm thấy thiết bị." });
+            return NotFound(new { message = "Device not found." });
 
         return Ok(response);
     }
@@ -96,17 +96,17 @@ public class MobileApiController : ControllerBase
     public async Task<IActionResult> Heartbeat([FromBody] MobileHeartbeatRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.DeviceCode))
-            return BadRequest(new { message = "Mã thiết bị là bắt buộc." });
+            return BadRequest(new { message = "Device code is required." });
 
         if (!await IsDeviceAuthenticatedAsync(request.DeviceCode))
-            return Unauthorized(new { message = "Thông tin xác thực thiết bị không hợp lệ." });
+            return Unauthorized(new { message = "Invalid device credentials." });
 
         var response = await _mobilePlaybackService.HeartbeatAsync(
             request.DeviceCode,
             currentFileName: request.CurrentFileName);
 
         if (response == null)
-            return NotFound(new { message = "Không tìm thấy thiết bị." });
+            return NotFound(new { message = "Device not found." });
 
         // Broadcast real-time status to dashboard via SignalR
         await _hubContext.Clients.Group("dashboard").SendAsync("DeviceStatusUpdated", new
@@ -127,14 +127,14 @@ public class MobileApiController : ControllerBase
     public async Task<IActionResult> GetPlaybackState(string deviceCode)
     {
         if (string.IsNullOrWhiteSpace(deviceCode))
-            return BadRequest(new { message = "Mã thiết bị là bắt buộc." });
+            return BadRequest(new { message = "Device code is required." });
 
         if (!await IsDeviceAuthenticatedAsync(deviceCode))
-            return Unauthorized(new { message = "Thông tin xác thực thiết bị không hợp lệ." });
+            return Unauthorized(new { message = "Invalid device credentials." });
 
         var response = await _mobilePlaybackService.GetPlaybackStateAsync(deviceCode);
         if (response == null)
-            return NotFound(new { message = "Không tìm thấy thiết bị." });
+            return NotFound(new { message = "Device not found." });
 
         return Ok(response);
     }
@@ -144,21 +144,21 @@ public class MobileApiController : ControllerBase
     public async Task<IActionResult> SetPlaybackMode([FromBody] MobileSetPlaybackModeRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.DeviceCode))
-            return BadRequest(new { message = "Mã thiết bị là bắt buộc." });
+            return BadRequest(new { message = "Device code is required." });
 
         if (string.IsNullOrWhiteSpace(request.Mode) ||
             (request.Mode != "Online" && request.Mode != "Local"))
-            return BadRequest(new { message = "Chế độ không hợp lệ. Chỉ chấp nhận 'Online' hoặc 'Local'." });
+            return BadRequest(new { message = "Invalid mode. Use 'Online' or 'Local'." });
 
         if (!await IsDeviceAuthenticatedAsync(request.DeviceCode))
-            return Unauthorized(new { message = "Thông tin xác thực thiết bị không hợp lệ." });
+            return Unauthorized(new { message = "Invalid device credentials." });
 
         var response = await _mobilePlaybackService.SetPlaybackModeAsync(
             request.DeviceCode, request.Mode,
             request.LocalFileName, request.LocalFileStartedUtc);
 
         if (response == null)
-            return NotFound(new { message = "Không tìm thấy thiết bị." });
+            return NotFound(new { message = "Device not found." });
 
         // Broadcast mode change to dashboard via SignalR
         await _hubContext.Clients.Group("dashboard").SendAsync("DeviceStatusUpdated", new

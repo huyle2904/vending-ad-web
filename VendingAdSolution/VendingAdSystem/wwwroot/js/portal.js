@@ -71,8 +71,16 @@
       }
       return;
     }
-    if (!event.target.closest(".menu")) closeMenus();
+    // Picking an item runs its action, so the menu has done its job either way.
+    if (!event.target.closest(".menu") || event.target.closest(".menu__item")) closeMenus();
   });
+
+  // A menu item is hidden once its menu closes; hand focus back to the menu's button instead.
+  function focusTarget(el) {
+    var menu = el && el.closest(".menu");
+    var toggle = menu && menu.id && document.querySelector("[aria-controls='" + menu.id + "']");
+    return toggle || el;
+  }
 
   // ---------- Modals ----------
   var openStack = [];
@@ -82,7 +90,7 @@
     if (!modal) return;
     if (modal.parentElement !== document.body) document.body.appendChild(modal);
     modal.hidden = false;
-    modal._opener = opener || document.activeElement;
+    modal._opener = focusTarget(opener || document.activeElement);
     openStack.push(modal);
     document.body.classList.add("has-modal");
     var target = modal.querySelector("[autofocus]") || modal.querySelector(".modal__body " + FOCUSABLE) || modal.querySelector(FOCUSABLE);

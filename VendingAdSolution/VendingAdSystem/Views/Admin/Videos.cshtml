@@ -77,7 +77,7 @@
                   <span class="media-cell__text"><span class="truncate">@video.FileName</span><span class="muted">@(isYouTube ? "YouTube link" : DisplayFormat.Duration(video.DurationSeconds))</span></span>
                 </span>
               </td>
-              <td data-label="Account" class="ink-2">@(video.User?.Username ?? "—")</td>
+              <td data-label="Account" class="ink-2">@(video.User?.Username ?? "Unknown")</td>
               <td data-label="Playlists">
                 @if (playlistNames.Any())
                 {
@@ -97,7 +97,7 @@
                   <span class="muted">None</span>
                 }
               </td>
-              <td data-label="Size" class="nowrap">@(isYouTube ? "—" : DisplayFormat.FileSize(video.FileSize))</td>
+              <td data-label="Size" class="nowrap">@(isYouTube ? "Streamed" : DisplayFormat.FileSize(video.FileSize))</td>
               <td data-label="Uploaded" class="muted nowrap">@DisplayFormat.DateAndTime(video.UploadedAt)</td>
               <td class="cell-actions">
                 <div class="row-actions">

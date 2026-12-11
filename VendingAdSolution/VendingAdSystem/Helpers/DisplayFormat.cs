@@ -109,7 +109,7 @@ public static class DisplayFormat
     public static string FileSize(long bytes)
     {
         if (bytes <= 0)
-            return "—";
+            return "–";
         if (bytes < 1024)
             return string.Create(English, $"{bytes} B");
         if (bytes < 1024 * 1024)
@@ -122,7 +122,7 @@ public static class DisplayFormat
     public static string Duration(int? seconds)
     {
         if (!seconds.HasValue || seconds.Value <= 0)
-            return "—";
+            return "–";
         var span = TimeSpan.FromSeconds(seconds.Value);
         return span.TotalHours >= 1 ? span.ToString(@"h\:mm\:ss", English) : span.ToString(@"m\:ss", English);
     }

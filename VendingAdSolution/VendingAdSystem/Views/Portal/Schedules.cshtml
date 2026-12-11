@@ -116,11 +116,14 @@ else
         </div>
         <div class="sched__actions">
           <button type="button" class="btn btn--secondary btn--sm" data-modal-open="scheduleDetail-@s.Id">Manage</button>
-          <form method="post" action="/portal/schedules/toggle">
-            @Html.AntiForgeryToken()
-            <input type="hidden" name="scheduleId" value="@s.Id" />
-            <button type="submit" class="btn btn--ghost btn--sm"><i class="bi @(s.IsActive ? "bi-pause" : "bi-play")" aria-hidden="true"></i>@(s.IsActive ? "Pause" : "Resume")</button>
-          </form>
+          @if (status.Key != "ended")
+          {
+            <form method="post" action="/portal/schedules/toggle">
+              @Html.AntiForgeryToken()
+              <input type="hidden" name="scheduleId" value="@s.Id" />
+              <button type="submit" class="btn btn--ghost btn--sm"><i class="bi @(s.IsActive ? "bi-pause" : "bi-play")" aria-hidden="true"></i>@(s.IsActive ? "Pause" : "Resume")</button>
+            </form>
+          }
           <div class="menu-wrap">
             <button type="button" class="btn btn--ghost btn--sm btn--icon" data-menu-toggle aria-expanded="false" aria-controls="scheduleMenu-@s.Id" aria-label="More actions for @s.Name"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
             <div class="menu" id="scheduleMenu-@s.Id">

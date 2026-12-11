@@ -95,6 +95,10 @@
             <span class="muted">@upNext.DateText · @upNext.DeviceCode · @VendingAdSystem.Helpers.DisplayFormat.Plural(upNext.VideoCount, "video")</span>
           </span>
         </a>
+        @if (upcoming > 1)
+        {
+          <p class="next__more muted">Then @(upcoming - 1) more @(upcoming == 2 ? "schedule" : "schedules") waiting to start. <a class="link-arrow" href="/portal/schedules">See the line-up <i class="bi bi-arrow-right" aria-hidden="true"></i></a></p>
+        }
       }
     </section>
 

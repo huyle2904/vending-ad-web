@@ -2,7 +2,7 @@
 --
 -- Replaces every device, video, playlist and schedule owned by the demo user with a believable
 -- fleet: 16 vending screens around Ho Chi Minh City, 15 uploaded ad videos, 2 YouTube links,
--- 5 playlists and 8 schedules (playing now, upcoming, ended and paused).
+-- 5 playlists and 10 schedules (playing now, upcoming, ended and paused).
 -- It also adds four extra portal accounts so the admin pages have something to manage.
 --
 -- Never run this against a shared or production database.
@@ -94,21 +94,21 @@ ON CONFLICT ("DeviceCode") DO UPDATE SET
 -- Video library ------------------------------------------------------------------------------------
 CREATE TEMP TABLE showcase_media (slug text, seconds int, bytes bigint, uploaded_days_ago int) ON COMMIT DROP;
 INSERT INTO showcase_media VALUES
-    ('cold-brew-launch',          15, 101603,  3),
-    ('summer-sale',               10,  31272, 10),
-    ('pay-by-qr',                  8,  35749, 34),
-    ('fresh-orange-juice',        15, 139238, 12),
-    ('healthy-picks',             20, 136713, 15),
-    ('berry-yogurt-cup',          10,  38171, 15),
-    ('strawberry-smoothie',       15, 250045, 16),
-    ('honey-oat-bar',             10,  44366, 21),
-    ('veggie-crisps',             15, 183603,  6),
-    ('morning-espresso-2for1',    10,  49942, 28),
-    ('oat-flat-white',            15,  88251, 26),
-    ('slow-coffee-fast-machine',  20, 102190, 40),
-    ('latte-your-way',            15,  98912,  8),
-    ('coffee-break',              15,  77125, 19),
-    ('house-roast-of-the-week',   20, 145637,  1);
+    ('cold-brew-launch',          15,  733691,  3),
+    ('summer-sale',               10,  393652, 10),
+    ('pay-by-qr',                  8,  539540, 34),
+    ('fresh-orange-juice',        15, 1084044, 12),
+    ('healthy-picks',             20, 1169916, 15),
+    ('berry-yogurt-cup',          10,  417188, 15),
+    ('strawberry-smoothie',       15, 1549377, 16),
+    ('honey-oat-bar',             10,  471305, 21),
+    ('veggie-crisps',             15, 1267144,  6),
+    ('morning-espresso-2for1',    10,  521801, 28),
+    ('oat-flat-white',            15,  702718, 26),
+    ('slow-coffee-fast-machine',  20,  902324, 40),
+    ('latte-your-way',            15,  731446,  8),
+    ('coffee-break',              15,  570744, 19),
+    ('house-roast-of-the-week',   20, 1204323,  1);
 
 INSERT INTO "Medias" ("FileName", "FileUrl", "FileSize", "ThumbnailUrl", "DurationSeconds", "MediaType", "UploadedAt", "UserId")
 SELECT

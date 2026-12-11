@@ -142,6 +142,7 @@
         var data = {};
         try { data = JSON.parse(xhr.responseText || "{}"); } catch (err) { /* non-JSON error page */ }
         if (xhr.status >= 200 && xhr.status < 300 && data.success) {
+          text.textContent = "Published. Refreshing…";
           window.showToast(data.message || "Version published.", "success", "Published");
           setTimeout(function () { location.reload(); }, 1200);
         } else {

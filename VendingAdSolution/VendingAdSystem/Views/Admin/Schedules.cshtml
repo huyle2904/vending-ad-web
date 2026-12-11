@@ -95,7 +95,7 @@
               <td data-label="Schedule">
                 <span class="media-cell__text"><strong class="truncate">@s.Name</strong><span class="muted">@DisplayFormat.Plural(s.Items.Count, "video")@(s.IsImmediate ? " · played now" : "")</span></span>
               </td>
-              <td data-label="Account" class="ink-2">@(s.User?.Username ?? usernames.GetValueOrDefault(s.UserId) ?? "—")</td>
+              <td data-label="Account" class="ink-2">@(s.User?.Username ?? usernames.GetValueOrDefault(s.UserId) ?? "Unknown")</td>
               <td data-label="Devices">
                 <ul class="chips chips--tight">
                   @foreach (var code in codes.Take(2))
@@ -112,11 +112,14 @@
               <td data-label="Status"><span class="badge @BadgeFor(status.Key)" title="@status.Detail">@status.Label</span></td>
               <td class="cell-actions">
                 <div class="row-actions">
-                  <form method="post" action="/admin/schedules/toggle">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="scheduleId" value="@s.Id" />
-                    <button type="submit" class="btn btn--secondary btn--sm">@(s.IsActive ? "Pause" : "Resume")</button>
-                  </form>
+                  @if (status.Key != "ended")
+                  {
+                    <form method="post" action="/admin/schedules/toggle">
+                      @Html.AntiForgeryToken()
+                      <input type="hidden" name="scheduleId" value="@s.Id" />
+                      <button type="submit" class="btn btn--secondary btn--sm">@(s.IsActive ? "Pause" : "Resume")</button>
+                    </form>
+                  }
                   <form method="post" action="/admin/schedules/delete">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="scheduleId" value="@s.Id" />

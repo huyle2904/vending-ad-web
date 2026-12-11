@@ -24,6 +24,10 @@
 .notif__btn { position: relative; }
 .notif__count { position: absolute; top: 3px; right: 2px; min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px; background: var(--live); color: #fff; font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center; box-shadow: 0 0 0 2px var(--bg); }
 .notif__menu { width: 360px; padding: 0; }
+@media (max-width: 600px) {
+  /* The bell sits mid-header on phones; pin the panel to the viewport so it never runs off the left edge. */
+  .notif__menu { position: fixed; top: 64px; left: 12px; right: 12px; width: auto; }
+}
 .notif__head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); }
 .notif__head strong { font-family: var(--font-display); font-size: 21px; font-weight: 400; }
 .notif__list { max-height: 340px; overflow-y: auto; padding: 8px; }
@@ -79,6 +83,7 @@
 .next__body { display: grid; gap: 4px; min-width: 0; }
 .next__title { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
 .next__body .muted { font-size: var(--t-sm); }
+.next__more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--line); font-size: var(--t-sm); }
 .screens__row { display: grid; grid-template-columns: auto minmax(0, 1.1fr) minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
 .screens__row:first-child { border-top: 0; padding-top: 4px; }
 .screens__id { display: grid; min-width: 0; }

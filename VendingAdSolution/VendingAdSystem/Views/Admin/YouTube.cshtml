@@ -69,7 +69,7 @@
                 </span>
               </td>
               <td data-label="Link"><a class="link truncate link--cell" href="@video.FileUrl" target="_blank" rel="noopener noreferrer">@video.FileUrl</a></td>
-              <td data-label="Account" class="ink-2">@(video.User?.Username ?? "—")</td>
+              <td data-label="Account" class="ink-2">@(video.User?.Username ?? "Unknown")</td>
               <td data-label="Added" class="muted nowrap">@DisplayFormat.DateAndTime(video.UploadedAt)</td>
               <td class="cell-actions">
                 <div class="row-actions">

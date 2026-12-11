@@ -51,7 +51,7 @@ public class AccountController : Controller
         {
             if (userResponse.User == null)
             {
-                ModelState.AddModelError(string.Empty, "Thông tin đăng nhập không hợp lệ.");
+                ModelState.AddModelError(string.Empty, "Invalid email or password.");
                 return View(request);
             }
 
@@ -98,7 +98,7 @@ public class AccountController : Controller
         {
             if (adminResponse.User == null)
             {
-                ModelState.AddModelError(string.Empty, "Thông tin đăng nhập không hợp lệ.");
+                ModelState.AddModelError(string.Empty, "Invalid email or password.");
                 return View(request);
             }
 

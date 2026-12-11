@@ -58,14 +58,12 @@ public class PortalController : Controller
 
     private static string DateRangeText(PlaybackSchedule schedule)
     {
-        var start = schedule.StartDate.AddHours(7).ToString("dd/MM/yyyy");
-        var end = schedule.EndDate.AddHours(7).ToString("dd/MM/yyyy");
-        return start == end ? start : $"{start} - {end}";
+        return VendingAdSystem.Helpers.DisplayFormat.DateRange(schedule.StartDate, schedule.EndDate);
     }
 
     private static string TimeRangeText(PlaybackSchedule schedule)
     {
-        return $"{schedule.StartTime:hh\\:mm} - {schedule.EndTime:hh\\:mm}";
+        return VendingAdSystem.Helpers.DisplayFormat.TimeRange(schedule.StartTime, schedule.EndTime);
     }
 
     private static string? ScheduleThumbnailUrl(PlaybackSchedule schedule)
@@ -79,8 +77,8 @@ public class PortalController : Controller
     private static string LastSeenText(Device device)
     {
         return device.LastSeen.HasValue
-            ? device.LastSeen.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm")
-            : "Chưa bao giờ";
+            ? VendingAdSystem.Helpers.DisplayFormat.DateAndTime(device.LastSeen.Value)
+            : "Never";
     }
 
     private bool IsPortalLoggedIn()
@@ -169,15 +167,15 @@ public class PortalController : Controller
 
         var vm = new DashboardViewModel
         {
-            DateFilterLabel = $"Hôm nay, {vietnamNow:dd/MM/yyyy}",
+            DateFilterLabel = VendingAdSystem.Helpers.DisplayFormat.LongDate(vietnamNow),
             Kpis = new List<KpiViewModel>
             {
-                new() { Key = "total", Label = "Tổng thiết bị", Value = devices.Count.ToString(), Description = "", Icon = "bi-pc-display", Tone = "primary" },
-                new() { Key = "online", Label = "Trực tuyến", Value = onlineDevices.ToString(), Description = "", Icon = "bi-wifi", Tone = "success" },
-                new() { Key = "offline", Label = "Ngoại tuyến", Value = (devices.Count - onlineDevices).ToString(), Description = "", Icon = "bi-power", Tone = "danger" },
-                new() { Key = "playing", Label = "Đang phát", Value = currentSchedules.Count.ToString(), Description = "", Icon = "bi-play-circle", Tone = "warning" },
-                new() { Key = "upcoming", Label = "Sắp phát", Value = upcomingSchedules.Count.ToString(), Description = "", Icon = "bi-list-task", Tone = "info" },
-                new() { Key = "videos", Label = "Tổng video", Value = medias.Count.ToString(), Description = "", Icon = "bi-collection-play", Tone = "primary" }
+                new() { Key = "total", Label = "Devices", Value = devices.Count.ToString(), Description = "", Icon = "bi-pc-display", Tone = "primary" },
+                new() { Key = "online", Label = "Online", Value = onlineDevices.ToString(), Description = "", Icon = "bi-wifi", Tone = "success" },
+                new() { Key = "offline", Label = "Offline", Value = (devices.Count - onlineDevices).ToString(), Description = "", Icon = "bi-power", Tone = "danger" },
+                new() { Key = "playing", Label = "Playing now", Value = currentSchedules.Count.ToString(), Description = "", Icon = "bi-play-circle", Tone = "warning" },
+                new() { Key = "upcoming", Label = "Up next", Value = upcomingSchedules.Count.ToString(), Description = "", Icon = "bi-list-task", Tone = "info" },
+                new() { Key = "videos", Label = "Videos", Value = medias.Count.ToString(), Description = "", Icon = "bi-collection-play", Tone = "primary" }
             },
             NowPlaying = nowPlaying == null ? new PlaylistViewModel { IsEmpty = true } : new PlaylistViewModel
             {
@@ -209,10 +207,10 @@ public class PortalController : Controller
                 {
                     Id = device.Id,
                     DeviceCode = device.DeviceCode,
-                    Location = string.IsNullOrWhiteSpace(device.Location) ? "Chưa có vị trí" : device.Location,
+                    Location = string.IsNullOrWhiteSpace(device.Location) ? string.Empty : device.Location,
                     IsOnline = isOnline,
-                    CurrentPlaylist = current?.Name ?? "Chưa có",
-                    UpcomingPlaylist = next?.Name ?? "Chưa có",
+                    CurrentPlaylist = current?.Name ?? string.Empty,
+                    UpcomingPlaylist = next?.Name ?? string.Empty,
                     ContentCount = current?.Items.Count ?? 0,
                     LastActiveText = LastSeenText(device)
                 };
@@ -344,7 +342,7 @@ public class PortalController : Controller
 
         if (string.IsNullOrWhiteSpace(claimCode))
         {
-            TempData["Error"] = "Mã liên kết là bắt buộc";
+            TempData["Error"] = "Enter the 6-digit pairing code shown on the device.";
             return RedirectToAction("Devices");
         }
 
@@ -365,7 +363,7 @@ public class PortalController : Controller
 
         if (device == null)
         {
-            TempData["Error"] = "Không tìm thấy thiết bị";
+            TempData["Error"] = "That device no longer exists.";
             return RedirectToAction("Devices");
         }
 
@@ -481,11 +479,11 @@ public class PortalController : Controller
         var deleted = await _playlistManagementService.DeletePlaylistAsync(playlistId, userId.Value);
         if (!deleted)
         {
-            TempData["Error"] = "Không tìm thấy danh sách phát";
+            TempData["Error"] = "That playlist no longer exists.";
             return RedirectToAction("Playlist");
         }
 
-        TempData["Success"] = "Đã xóa danh sách phát";
+        TempData["Success"] = "Playlist deleted.";
         return RedirectToAction("Playlist");
     }
 
@@ -579,7 +577,7 @@ public class PortalController : Controller
             return Unauthorized();
 
         var removed = await _playbackScheduleService.RemoveItemAsync(userId.Value, scheduleItemId);
-        TempData[removed ? "Success" : "Error"] = removed ? "Đã xóa video khỏi lịch phát" : "Không tìm thấy mục lịch phát";
+        TempData[removed ? "Success" : "Error"] = removed ? "Video removed from the schedule." : "That video is no longer in the schedule.";
         return RedirectToAction("Schedules");
     }
 
@@ -592,7 +590,7 @@ public class PortalController : Controller
 
         var updated = await _playbackScheduleService.UpdateItemOrderAsync(userId.Value, request.ScheduleId, request.Updates);
         if (!updated)
-            return NotFound(new { success = false, message = "Không tìm thấy lịch phát" });
+            return NotFound(new { success = false, message = "That schedule no longer exists." });
 
         return Ok(new { success = true });
     }
@@ -607,11 +605,11 @@ public class PortalController : Controller
         var removed = await _playlistManagementService.RemovePlaylistItemAsync(playlistItemId, userId.Value);
         if (!removed)
         {
-            TempData["Error"] = "Không tìm thấy video trong danh sách phát";
+            TempData["Error"] = "That video is no longer in the playlist.";
             return RedirectToAction("Playlist");
         }
 
-        TempData["Success"] = "Đã xóa video khỏi danh sách phát";
+        TempData["Success"] = "Video removed from the playlist.";
         return RedirectToAction("Playlist");
     }
 
@@ -665,8 +663,8 @@ public class PortalController : Controller
 
         var deleted = await _youTubeService.DeleteYouTubeLinkAsync(mediaId, userId.Value);
         TempData[deleted ? "Success" : "Error"] = deleted
-            ? "Đã xóa link YouTube khỏi thư viện."
-            : "Không tìm thấy link YouTube.";
+            ? "YouTube link removed from your library."
+            : "That YouTube link no longer exists.";
         return RedirectToAction("YouTube");
     }
 }

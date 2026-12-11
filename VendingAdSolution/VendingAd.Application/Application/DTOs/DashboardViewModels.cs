@@ -3,9 +3,9 @@ namespace VendingAdSystem.Application.DTOs;
 public class DashboardViewModel
 {
     public string BreadcrumbSection { get; set; } = "Dashboard";
-    public string BreadcrumbPage { get; set; } = "Tổng quan";
-    public string Title { get; set; } = "Bảng điều khiển";
-    public string Subtitle { get; set; } = "Theo dõi thiết bị, lịch phát và trạng thái hệ thống theo thời gian thực";
+    public string BreadcrumbPage { get; set; } = "Overview";
+    public string Title { get; set; } = "Overview";
+    public string Subtitle { get; set; } = "Devices, schedules and playback across your fleet";
     public string DateFilterLabel { get; set; } = string.Empty;
     public List<KpiViewModel> Kpis { get; set; } = new();
     public PlaylistViewModel? NowPlaying { get; set; }
@@ -33,21 +33,21 @@ public class PlaylistViewModel
     public string TimeText { get; set; } = string.Empty;
     public string DeviceCode { get; set; } = string.Empty;
     public int VideoCount { get; set; }
-    public string CtaText { get; set; } = "Xem tất cả";
+    public string CtaText { get; set; } = "View all";
     public string CtaUrl { get; set; } = "/portal/schedules";
     public string? ThumbnailUrl { get; set; }
     public bool IsEmpty { get; set; }
-    public string EmptyMessage { get; set; } = "Chưa có dữ liệu";
+    public string EmptyMessage { get; set; } = string.Empty;
 }
 
 public class DeviceViewModel
 {
     public int Id { get; set; }
     public string DeviceCode { get; set; } = string.Empty;
-    public string Location { get; set; } = "Chưa có vị trí";
+    public string Location { get; set; } = string.Empty;
     public bool IsOnline { get; set; }
-    public string CurrentPlaylist { get; set; } = "Chưa có";
-    public string UpcomingPlaylist { get; set; } = "Chưa có";
+    public string CurrentPlaylist { get; set; } = string.Empty;
+    public string UpcomingPlaylist { get; set; } = string.Empty;
     public int ContentCount { get; set; }
     public string LastActiveText { get; set; } = string.Empty;
 }

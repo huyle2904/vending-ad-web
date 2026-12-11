@@ -33,7 +33,7 @@ public class AuthService : IAuthService
     public async Task<AuthResponse> RegisterUserAsync(RegisterRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
-            return new AuthResponse { Success = false, Message = "Tên đăng nhập và mật khẩu là bắt buộc." };
+            return new AuthResponse { Success = false, Message = "Enter your email or username and your password." };
 
         if (request.Password != request.ConfirmPassword)
             return new AuthResponse { Success = false, Message = "Passwords do not match." };
@@ -62,7 +62,7 @@ public class AuthService : IAuthService
         return new AuthResponse
         {
             Success = true,
-            Message = "Đăng ký người dùng thành công.",
+            Message = "Account created.",
             User = ToUserInfo(user)
         };
     }
@@ -71,7 +71,7 @@ public class AuthService : IAuthService
     {
         var login = GetLoginValue(request);
         if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(request.Password))
-            return new AuthResponse { Success = false, Message = "Tên đăng nhập và mật khẩu là bắt buộc." };
+            return new AuthResponse { Success = false, Message = "Enter your email or username and your password." };
 
         var user = await _users.Query().FirstOrDefaultAsync(u => u.Username == login || u.Email == login);
         if (user == null)
@@ -100,7 +100,7 @@ public class AuthService : IAuthService
     {
         var login = GetLoginValue(request);
         if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(request.Password))
-            return new AuthResponse { Success = false, Message = "Tên đăng nhập và mật khẩu là bắt buộc." };
+            return new AuthResponse { Success = false, Message = "Enter your email or username and your password." };
 
         var admin = await _admins.Query().FirstOrDefaultAsync(a => a.Email == login);
         if (admin == null)

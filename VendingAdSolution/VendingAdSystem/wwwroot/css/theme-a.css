@@ -1,0 +1,50 @@
+/* Direction A - "Control room": a dark operations console. Content is the only colour; signal lime marks what is live. */
+:root {
+  color-scheme: dark;
+  --font-ui: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+
+  --bg: #0b0c0e;
+  --bg-sunken: #08090a;
+  --surface: #111316;
+  --surface-2: #171a1e;
+  --surface-hover: #1c1f24;
+  --surface-pop: #15171b;
+  --input-bg: #0e1013;
+  --row-hover: rgba(255, 255, 255, .025);
+  --seg-bg: #0e1013;
+  --seg-on: #22262c;
+
+  --line: rgba(255, 255, 255, .07);
+  --line-strong: rgba(255, 255, 255, .11);
+  --line-heavy: rgba(255, 255, 255, .2);
+
+  --ink: #eceef1;
+  --ink-2: #b4b9c1;
+  --muted: #858b95;
+  --placeholder: #5f656e;
+
+  --accent: #d9ff4a;
+  --accent-strong: #d9ff4a;
+  --accent-soft: rgba(217, 255, 74, .14);
+  --primary: #d9ff4a;
+  --primary-hover: #e6ff7d;
+  --primary-ink: #0b0c0e;
+  --link: #e6ff7d;
+  --focus: #d9ff4a;
+  --focus-soft: rgba(217, 255, 74, .18);
+
+  --ok: #d9ff4a; --ok-ink: #e6ff7d; --ok-soft: rgba(217, 255, 74, .12);
+  --bad: #ff6159; --bad-ink: #ff8a83; --bad-soft: rgba(255, 97, 89, .13);
+  --warn: #ffb224; --warn-ink: #ffc65c; --warn-soft: rgba(255, 178, 36, .13);
+  --info: #6cb6ff; --info-ink: #93c9ff; --info-soft: rgba(108, 182, 255, .13);
+  --live: #d9ff4a; --live-ink: #0b0c0e;
+
+  --r-xs: 4px; --r-sm: 6px; --r-md: 8px; --r-lg: 12px; --r-xl: 14px; --r-btn: 7px;
+  --shadow-card: none;
+  --shadow-pop: 0 16px 40px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .35);
+  --shadow-modal: 0 32px 80px rgba(0, 0, 0, .6);
+  --shadow-seg: inset 0 0 0 1px rgba(255, 255, 255, .06);
+  --scrim: rgba(4, 5, 6, .72);
+}

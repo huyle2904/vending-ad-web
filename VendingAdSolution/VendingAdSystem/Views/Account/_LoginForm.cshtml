@@ -1,0 +1,70 @@
+@model LoginRequest
+@{
+    var login = !string.IsNullOrWhiteSpace(Model?.Username) ? Model.Username : Model?.Email ?? string.Empty;
+    var errors = ViewData.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).Where(m => !string.IsNullOrWhiteSpace(m)).Distinct().ToList();
+}
+<form class="auth-form" method="post" action="/account/login" novalidate>
+  @Html.AntiForgeryToken()
+  <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />
+
+  @if (errors.Any())
+  {
+    <div class="auth-alert" role="alert" id="loginErrors">
+      <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+      <div>
+        @foreach (var error in errors)
+        {
+          <p>@error</p>
+        }
+      </div>
+    </div>
+  }
+
+  <div class="field">
+    <label class="field__label" for="loginUsername">Email or username</label>
+    <input id="loginUsername" class="input" type="text" name="username" value="@login" autocomplete="username" autocapitalize="none" spellcheck="false" required aria-invalid="@(errors.Any() ? "true" : null)" aria-describedby="@(errors.Any() ? "loginErrors " : "")loginUsernameError" autofocus />
+    <p class="field__error" id="loginUsernameError" hidden>Enter your email or username.</p>
+  </div>
+
+  <div class="field">
+    <label class="field__label" for="loginPassword">Password</label>
+    <span class="input-icon">
+      <input id="loginPassword" class="input input--pw" type="password" name="password" autocomplete="current-password" required aria-invalid="@(errors.Any() ? "true" : null)" aria-describedby="loginPasswordError" />
+      <button class="btn btn--ghost btn--sm btn--icon input-icon__action" type="button" data-toggle-password aria-controls="loginPassword" aria-label="Show password" aria-pressed="false"><i class="bi bi-eye" aria-hidden="true"></i></button>
+    </span>
+    <p class="field__error" id="loginPasswordError" hidden>Enter your password.</p>
+  </div>
+
+  <label class="check">
+    <input type="checkbox" name="rememberMe" value="true" checked />
+    <span>Keep me signed in</span>
+  </label>
+
+  <button type="submit" class="btn btn--primary btn--block auth-submit">Sign in</button>
+  <p class="auth-help">Forgot your password? Ask your administrator to reset it.</p>
+</form>
+<script>
+  (function () {
+    var btn = document.querySelector("[data-toggle-password]");
+    var input = document.getElementById("loginPassword");
+    btn.addEventListener("click", function () {
+      var show = input.type === "password";
+      input.type = show ? "text" : "password";
+      btn.setAttribute("aria-pressed", show ? "true" : "false");
+      btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      btn.querySelector("i").className = show ? "bi bi-eye-slash" : "bi bi-eye";
+    });
+    document.querySelector(".auth-form").addEventListener("submit", function (e) {
+      var user = document.getElementById("loginUsername");
+      var missing = [[user, !user.value.trim()], [input, !input.value]].filter(function (pair) {
+        pair[0].setAttribute("aria-invalid", pair[1] ? "true" : "false");
+        document.getElementById(pair[0].id + "Error").hidden = !pair[1];
+        return pair[1];
+      });
+      if (missing.length) { e.preventDefault(); missing[0][0].focus(); return; }
+      var submit = this.querySelector(".auth-submit");
+      submit.disabled = true;
+      submit.textContent = "Signing in…";
+    });
+  })();
+</script>

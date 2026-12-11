@@ -1,0 +1,69 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@{
+    var canLoadDevices = Context.User.IsInRole("User");
+    var onlineTtlSeconds = Configuration.GetValue<int?>("DevicePresence:OnlineTtlSeconds") ?? 90;
+}
+<div class="menu-wrap notif" data-notifications="@(canLoadDevices ? "/api/portal/devices" : "")" data-online-ttl="@onlineTtlSeconds">
+  <button type="button" class="btn btn--ghost btn--icon notif__btn" data-menu-toggle aria-expanded="false" aria-controls="notifMenu" aria-label="Notifications">
+    <i class="bi bi-bell" aria-hidden="true"></i>
+    <span class="notif__count" hidden></span>
+  </button>
+  <div class="menu notif__menu" id="notifMenu">
+    <div class="notif__head">
+      <strong>Notifications</strong>
+      <a class="link-arrow" href="/portal/devices?status=offline" data-notif-all hidden>Offline devices <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+    </div>
+    <ul class="notif__list" data-notif-list></ul>
+    <div class="notif__empty" data-notif-empty>
+      <i class="bi bi-check2-circle" aria-hidden="true"></i>
+      <strong>You're all caught up</strong>
+      <span>Offline devices show up here as soon as they stop checking in.</span>
+    </div>
+  </div>
+</div>
+<script>
+  (function () {
+    var root = document.currentScript.previousElementSibling;
+    var url = root.getAttribute("data-notifications");
+    if (!url) return;
+    var ttl = Number(root.getAttribute("data-online-ttl")) * 1000;
+    var list = root.querySelector("[data-notif-list]");
+    var empty = root.querySelector("[data-notif-empty]");
+    var all = root.querySelector("[data-notif-all]");
+    var count = root.querySelector(".notif__count");
+
+    function ago(ms) {
+      var m = Math.floor(ms / 60000);
+      if (m < 1) return "just now";
+      if (m < 60) return m + " min ago";
+      var h = Math.floor(m / 60);
+      if (h < 24) return h + " h ago";
+      var d = Math.floor(h / 24);
+      return d === 1 ? "yesterday" : d + " days ago";
+    }
+
+    fetch(url, { credentials: "same-origin", headers: { "Accept": "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (devices) {
+        var now = Date.now();
+        var offline = devices.filter(function (d) {
+          return !d.lastSeen || now - Date.parse(d.lastSeen) > ttl;
+        }).sort(function (a, b) { return Date.parse(b.lastSeen || 0) - Date.parse(a.lastSeen || 0); });
+        if (!offline.length) return;
+        count.textContent = offline.length;
+        count.hidden = false;
+        root.querySelector(".notif__btn").setAttribute("aria-label", "Notifications, " + offline.length + " devices offline");
+        empty.hidden = true;
+        all.hidden = false;
+        offline.slice(0, 5).forEach(function (d) {
+          var li = document.createElement("li");
+          li.className = "notif__item";
+          li.innerHTML = '<span class="notif__icon"><i class="bi bi-wifi-off" aria-hidden="true"></i></span><span class="notif__text"><strong></strong><span></span></span>';
+          li.querySelector("strong").textContent = d.deviceCode + " is offline";
+          li.querySelector(".notif__text span").textContent = (d.location ? d.location + " · " : "") + (d.lastSeen ? "last seen " + ago(now - Date.parse(d.lastSeen)) : "never checked in");
+          list.appendChild(li);
+        });
+      })
+      .catch(function () { /* notifications are optional; the empty state stays */ });
+  })();
+</script>

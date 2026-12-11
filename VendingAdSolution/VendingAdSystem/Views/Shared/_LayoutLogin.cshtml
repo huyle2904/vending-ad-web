@@ -1,27 +1,27 @@
+@{
+    var dir = Context.Request.Cookies["vendad_dir"] == "b" ? "b" : "a";
+}
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en" data-dir="@dir">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>@ViewData["Title"] — VendAD</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Manrope:wght@600;700;800&display=swap" />
-  <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-  <link rel="stylesheet" href="~/css/ui-components.css" asp-append-version="true" />
-  <link rel="stylesheet" href="~/css/ui-effects.css" asp-append-version="true" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="description" content="VendAD is the content system for vending-machine screens: upload ads, build playlists and schedule them across your fleet." />
+  <meta name="theme-color" content="@(dir == "b" ? "#F6F4EF" : "#0B0C0E")" />
+  <title>@ViewData["Title"] · VendAD</title>
+  <link rel="icon" href="~/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" asp-append-version="true" />
-  <link rel="stylesheet" href="~/css/login-redesign.css" asp-append-version="true" />
-  <style>
-    html, body {
-      margin: 0;
-      padding: 0;
-      min-height: 100%;
-      background: linear-gradient(180deg, #f7faff 0%, #eef4ff 52%, #f9fbff 100%);
-    }
-  </style>
+  <link rel="stylesheet" href="~/css/app.css" asp-append-version="true" />
+  <link rel="stylesheet" href="~/css/theme-@(dir).css" asp-append-version="true" />
+  <link rel="stylesheet" href="~/css/login-@(dir).css" asp-append-version="true" />
 </head>
-<body class="login-layout-body">
+<body class="auth">
   @RenderBody()
+  <script>
+    (function () {
+      var p = new URLSearchParams(location.search).get("dir");
+      if (p === "a" || p === "b") { document.cookie = "vendad_dir=" + p + ";path=/;max-age=31536000;samesite=lax"; if (p !== "@dir") location.reload(); }
+    })();
+  </script>
 </body>
 </html>

@@ -1,4 +1,3 @@
-@using VendingAdSystem.Helpers
 @model List<Device>
 @{
     var users = (List<User>)ViewBag.Users;
@@ -9,160 +8,175 @@
     var unassigned = Model.Count(d => !d.UserId.HasValue);
 }
 
-<div class="admin-devices-page">
-  <header class="page-head">
-    <div>
-      <h1 class="page-title">Devices</h1>
-      <p class="page-sub">@DisplayFormat.Plural(Model.Count, "device") registered · @online online · @unassigned waiting for an account. Players register themselves from the app; you assign them and manage their secrets here.</p>
+<header class="page-head">
+  <div>
+    <h1>Devices</h1>
+    <p class="page-sub">@DisplayFormat.Plural(Model.Count, "device") registered · @online online · @(Model.Count - online) offline · @unassigned not assigned. Players register themselves; assign them to an account here.</p>
+  </div>
+</header>
+
+@if (TempData["DeviceSecret"] is string deviceSecret && !string.IsNullOrWhiteSpace(deviceSecret))
+{
+  <section class="callout callout--warn" role="status" aria-labelledby="secretTitle">
+    <i class="bi bi-shield-lock" aria-hidden="true"></i>
+    <div class="callout__body">
+      <h2 class="callout__title" id="secretTitle">New secret for @TempData["DeviceSecretDeviceCode"]</h2>
+      <p class="sub">Enter it on the device now. It is not shown again, and the old secret no longer works.</p>
+      <div class="secret">
+        <code id="deviceSecretValue">@deviceSecret</code>
+        <button type="button" class="btn btn--sm" data-copy-target="deviceSecretValue"><i class="bi bi-copy" aria-hidden="true"></i>Copy</button>
+      </div>
     </div>
-  </header>
+  </section>
+}
 
-  @if (TempData["DeviceSecret"] is string deviceSecret && !string.IsNullOrWhiteSpace(deviceSecret))
-  {
-    <section class="callout" role="status" aria-labelledby="secretTitle">
-      <span class="callout__icon" aria-hidden="true"><i class="bi bi-shield-lock"></i></span>
-      <div class="callout__body">
-        <h2 class="callout__title" id="secretTitle">New secret for @TempData["DeviceSecretDeviceCode"]</h2>
-        <p class="muted">Enter it on the device now. It won't be shown again, and the old secret no longer works.</p>
-        <div class="secret">
-          <code class="secret__value" id="deviceSecretValue">@deviceSecret</code>
-          <button type="button" class="btn btn--secondary btn--sm" data-copy-target="deviceSecretValue"><i class="bi bi-copy" aria-hidden="true"></i>Copy</button>
-        </div>
-      </div>
-    </section>
-  }
+@if (!Model.Any())
+{
+  <section class="card">
+    <div class="empty-state">
+      <p class="empty-state__title">No devices have registered</p>
+      <p>Install the VendAD player on an Android TV box or tablet. It registers itself and shows up here, ready to assign.</p>
+    </div>
+  </section>
+}
+else
+{
+  <div class="tabs" role="group" aria-label="Filter by status" data-admin-tabs>
+    <button type="button" class="tab" data-filter="all" aria-pressed="true"><span class="tab__n">@Model.Count</span><span class="tab__l">All devices</span></button>
+    <button type="button" class="tab" data-filter="online" aria-pressed="false"><span class="tab__dot dot-ok" aria-hidden="true"></span><span class="tab__n">@online</span><span class="tab__l">Online</span></button>
+    <button type="button" class="tab" data-filter="offline" aria-pressed="false"><span class="tab__dot dot-bad" aria-hidden="true"></span><span class="tab__n">@(Model.Count - online)</span><span class="tab__l">Offline</span></button>
+    <button type="button" class="tab" data-filter="unassigned" aria-pressed="false"><span class="tab__dot dot-warn" aria-hidden="true"></span><span class="tab__n">@unassigned</span><span class="tab__l">Not assigned</span></button>
+  </div>
 
-  @if (!Model.Any())
-  {
-    <section class="card">
-      <div class="empty">
-        <div class="empty__icon"><i class="bi bi-display" aria-hidden="true"></i></div>
-        <p class="empty__title">No devices have registered</p>
-        <p class="empty__text">Install the VendAD player on an Android TV box or tablet. It registers itself and shows up here, ready to assign.</p>
-      </div>
-    </section>
-  }
-  else
-  {
+  <section class="card">
     <div class="toolbar">
-      <label class="toolbar__sort">
-        <span class="sr-only">Filter by account</span>
-        <select id="userFilter" class="select" onchange="filterDevices()">
-          <option value="">All accounts</option>
-          <option value="unassigned">Waiting for an account (@unassigned)</option>
-          @foreach (var user in users)
-          {
-            <option value="@user.Id">@user.Username</option>
-          }
-        </select>
-      </label>
-      <p class="muted toolbar__count" id="deviceCount" aria-live="polite">Showing all @Model.Count</p>
+      <label class="search"><i class="bi bi-search" aria-hidden="true"></i><input class="input" type="search" placeholder="Search device code or location" aria-label="Search devices" data-admin-search /></label>
+      <select id="userFilter" class="select" aria-label="Account" data-admin-account>
+        <option value="">All accounts</option>
+        @foreach (var user in users)
+        {
+          <option value="@user.Id">@user.Username</option>
+        }
+      </select>
+      <span class="toolbar__meta" id="deviceCount" aria-live="polite">@DisplayFormat.Plural(Model.Count, "device")</span>
     </div>
-
-    <section class="card table-card">
-      <table class="table admin-devices-table" id="deviceTable">
-        <thead>
-          <tr>
-            <th scope="col">Device</th>
-            <th scope="col">Account</th>
-            <th scope="col">Status</th>
-            <th scope="col">Last check-in</th>
-            <th scope="col">Secret</th>
-            <th scope="col"><span class="sr-only">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          @foreach (var device in Model)
-          {
-            var isOnline = onlineByDeviceCode.GetValueOrDefault(device.DeviceCode);
-            var hasSecret = !string.IsNullOrWhiteSpace(device.DeviceSecretHash) && !device.DeviceSecretRevokedAt.HasValue;
-            <tr data-user-id="@(device.UserId?.ToString() ?? string.Empty)">
-              <td data-label="Device">
-                <span class="dev">
-                  <strong class="dev__code">@device.DeviceCode</strong>
-                  <span class="muted truncate">@(string.IsNullOrWhiteSpace(device.Location) ? "No location set" : device.Location)</span>
-                </span>
-              </td>
-              <td data-label="Account">
-                @if (device.UserId.HasValue)
+    <table class="table table--stack" id="deviceTable">
+      <thead>
+        <tr>
+          <th>Status</th>
+          <th>Device</th>
+          <th>Account</th>
+          <th>Last seen</th>
+          <th>Secret</th>
+          <th class="right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @foreach (var device in Model.OrderBy(d => onlineByDeviceCode.GetValueOrDefault(d.DeviceCode)).ThenBy(d => d.UserId.HasValue).ThenBy(d => d.DeviceCode))
+        {
+          var isOnline = onlineByDeviceCode.GetValueOrDefault(device.DeviceCode);
+          var hasSecret = !string.IsNullOrWhiteSpace(device.DeviceSecretHash) && !device.DeviceSecretRevokedAt.HasValue;
+          <tr class="@(isOnline ? "" : "is-offline")" data-user-id="@(device.UserId?.ToString() ?? string.Empty)" data-online="@(isOnline ? "true" : "false")"
+              data-text="@($"{device.DeviceCode} {device.Location}".ToLowerInvariant())">
+            <td data-label="Status" class="cell-status">
+              @if (isOnline)
+              {
+                <span class="status status--ok">Online</span>
+              }
+              else
+              {
+                <span class="status status--bad">Offline @DisplayFormat.Since(device.LastSeen, utcNow)</span>
+              }
+            </td>
+            <td data-label="Device" class="cell-title"><div class="cell-stack"><span class="code">@device.DeviceCode</span><span class="sub">@(string.IsNullOrWhiteSpace(device.Location) ? "No location" : device.Location)</span></div></td>
+            <td data-label="Account">
+              @if (device.UserId.HasValue)
+              {
+                <span class="truncate">@(device.User?.Username ?? "Unknown account")</span>
+              }
+              else
+              {
+                <div class="cell-stack"><span class="status status--warn">Not assigned</span>@if (!string.IsNullOrWhiteSpace(device.ClaimCode)) {<span class="sub">Pairing code <span class="mono">@device.ClaimCode</span></span>}</div>
+              }
+            </td>
+            <td data-label="Last seen" class="nowrap">
+              <span class="@(isOnline ? "" : "warn-text")" title="@(device.LastSeen.HasValue ? DisplayFormat.DateAndTime(device.LastSeen.Value) : "Never")">@DisplayFormat.Relative(device.LastSeen, utcNow)</span>
+            </td>
+            <td data-label="Secret">
+              @if (hasSecret)
+              {
+                <span class="status status--idle">Issued</span>
+              }
+              else if (device.DeviceSecretRevokedAt.HasValue)
+              {
+                <span class="status status--warn">Revoked</span>
+              }
+              else
+              {
+                <span class="none">Not issued</span>
+              }
+            </td>
+            <td class="cell-actions">
+              <div class="row-actions">
+                @if (!device.UserId.HasValue)
                 {
-                  <span class="ink-2 truncate">@(device.User?.Username ?? "Unknown account")</span>
+                  <button type="button" class="btn btn--sm btn--primary assign-device-btn" data-device-id="@device.Id" data-device-code="@device.DeviceCode" data-location="@(device.Location ?? "")" data-claim-code="@(device.ClaimCode ?? "")">Assign</button>
                 }
-                else
-                {
-                  <span class="badge badge--info">Unassigned</span>
-                  @if (!string.IsNullOrWhiteSpace(device.ClaimCode))
-                  {
-                    <span class="muted code-hint">Code @device.ClaimCode</span>
-                  }
-                }
-              </td>
-              <td data-label="Status"><span class="badge @(isOnline ? "badge--ok" : "badge--bad")"><span class="dot" aria-hidden="true"></span>@(isOnline ? "Online" : "Offline")</span></td>
-              <td data-label="Last check-in"><span class="nowrap" title="@(device.LastSeen.HasValue ? DisplayFormat.DateAndTime(device.LastSeen.Value) : "Never")">@DisplayFormat.Relative(device.LastSeen, utcNow)</span></td>
-              <td data-label="Secret">@if (hasSecret) {<span class="badge">Active</span>} else if (device.DeviceSecretRevokedAt.HasValue) {<span class="badge badge--warn">Revoked</span>} else {<span class="muted">Not issued</span>}</td>
-              <td class="cell-actions">
-                <div class="row-actions">
-                  @if (!device.UserId.HasValue)
-                  {
-                    <button type="button" class="btn btn--secondary btn--sm assign-device-btn" data-device-id="@device.Id" data-device-code="@device.DeviceCode" data-location="@(device.Location ?? "")" data-claim-code="@(device.ClaimCode ?? "")">Assign</button>
-                  }
-                  <div class="menu-wrap">
-                    <button type="button" class="btn btn--ghost btn--sm btn--icon" data-menu-toggle aria-expanded="false" aria-controls="adminDeviceMenu-@device.Id" aria-label="More actions for @device.DeviceCode"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
-                    <div class="menu" id="adminDeviceMenu-@device.Id">
-                      <form method="post" action="/admin/devices/rotate-secret">
+                <div class="menu-wrap">
+                  <button type="button" class="btn btn--ghost btn--sm btn--icon" data-menu-toggle aria-expanded="false" aria-controls="adminDeviceMenu-@device.Id" aria-label="More actions for @device.DeviceCode"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
+                  <div class="menu" id="adminDeviceMenu-@device.Id">
+                    <form method="post" action="/admin/devices/rotate-secret">
+                      @Html.AntiForgeryToken()
+                      <input type="hidden" name="deviceId" value="@device.Id" />
+                      <button type="submit" class="menu__item" data-confirm="Issue a new secret for @device.DeviceCode?" data-confirm-detail="The current secret stops working right away. The device can't check in until you enter the new one on it." data-confirm-action="Issue new secret"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Issue new secret</button>
+                    </form>
+                    @if (!string.IsNullOrWhiteSpace(device.DeviceSecretHash))
+                    {
+                      <form method="post" action="/admin/devices/revoke-secret">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="deviceId" value="@device.Id" />
-                        <button type="submit" class="menu__item" data-confirm="Issue a new secret for @device.DeviceCode?" data-confirm-detail="The current secret stops working right away. The player can't check in until you enter the new one on it." data-confirm-action="Issue new secret"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Issue new secret</button>
+                        <button type="submit" class="menu__item" data-confirm="Revoke the secret for @device.DeviceCode?" data-confirm-detail="The device is locked out until you issue a new secret." data-confirm-action="Revoke secret"><i class="bi bi-shield-x" aria-hidden="true"></i>Revoke secret</button>
                       </form>
-                      @if (!string.IsNullOrWhiteSpace(device.DeviceSecretHash))
-                      {
-                        <form method="post" action="/admin/devices/revoke-secret">
-                          @Html.AntiForgeryToken()
-                          <input type="hidden" name="deviceId" value="@device.Id" />
-                          <button type="submit" class="menu__item" data-confirm="Revoke the secret for @device.DeviceCode?" data-confirm-detail="The player is locked out of the API until you issue a new secret." data-confirm-action="Revoke secret"><i class="bi bi-shield-x" aria-hidden="true"></i>Revoke secret</button>
-                        </form>
-                      }
-                      <div class="menu__sep"></div>
-                      <form method="post" action="/admin/devices/delete">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="deviceId" value="@device.Id" />
-                        <button type="submit" class="menu__item menu__item--danger" data-confirm="Delete @device.DeviceCode?" data-confirm-detail="It disappears from its account and from every schedule. The player has to register again." data-confirm-action="Delete device"><i class="bi bi-trash3" aria-hidden="true"></i>Delete device</button>
-                      </form>
-                    </div>
+                    }
+                    <div class="menu__sep"></div>
+                    <form method="post" action="/admin/devices/delete">
+                      @Html.AntiForgeryToken()
+                      <input type="hidden" name="deviceId" value="@device.Id" />
+                      <button type="submit" class="menu__item menu__item--danger" data-confirm="Delete @device.DeviceCode?" data-confirm-detail="It disappears from its account and from every schedule. The player has to register again." data-confirm-action="Delete device"><i class="bi bi-trash3" aria-hidden="true"></i>Delete device</button>
+                    </form>
                   </div>
                 </div>
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-      <div class="empty empty--compact" id="deviceFilterEmpty" hidden><p class="empty__title">No devices for this account</p></div>
-    </section>
-  }
-</div>
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <div class="empty-state" id="deviceFilterEmpty" hidden>No devices match these filters.</div>
+  </section>
+}
 
 <div class="modal" id="assignModal" hidden role="dialog" aria-modal="true" aria-labelledby="assignTitle">
   <div class="modal__scrim" data-modal-close></div>
-  <div class="modal__panel">
+  <div class="modal__panel modal__panel--sm">
     <div class="modal__head">
-      <span class="modal__icon"><i class="bi bi-link-45deg" aria-hidden="true"></i></span>
       <div>
-        <h2 class="modal__title" id="assignTitle">Assign <span id="assignDeviceCode"></span></h2>
-        <p class="modal__sub">The device starts following that account's schedules at its next check-in.</p>
+        <h2 class="modal__title" id="assignTitle">Assign <span class="code" id="assignDeviceCode"></span></h2>
+        <p class="modal__sub">It starts following that account's schedules at its next check-in.</p>
       </div>
-      <button type="button" class="btn btn--ghost btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+      <button type="button" class="btn btn--ghost btn--sm btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
     </div>
     <form method="post" action="/admin/devices/assign">
       @Html.AntiForgeryToken()
       <input type="hidden" name="deviceId" id="assignDeviceId" />
       <div class="modal__body form-stack">
-        <dl class="kv kv--boxed">
+        <dl class="kv">
           <div><dt>Location</dt><dd id="assignLocation"></dd></div>
-          <div><dt>Pairing code</dt><dd id="assignClaimCode"></dd></div>
+          <div><dt>Pairing code</dt><dd class="mono" id="assignClaimCode"></dd></div>
         </dl>
         <div class="field">
           <label class="field__label" for="assignUserId">Account</label>
-          <select name="userId" id="assignUserId" class="select" required>
+          <select name="userId" id="assignUserId" class="select select--block" required>
             <option value="">Choose an account</option>
             @foreach (var user in users)
             {
@@ -172,7 +186,7 @@
         </div>
       </div>
       <div class="modal__foot">
-        <button type="button" class="btn btn--secondary" data-modal-close>Cancel</button>
+        <button type="button" class="btn" data-modal-close>Cancel</button>
         <button type="submit" class="btn btn--primary">Assign device</button>
       </div>
     </form>
@@ -186,7 +200,7 @@
     if (assign) {
       document.getElementById("assignDeviceId").value = assign.dataset.deviceId;
       document.getElementById("assignDeviceCode").textContent = assign.dataset.deviceCode;
-      document.getElementById("assignLocation").textContent = assign.dataset.location || "No location set";
+      document.getElementById("assignLocation").textContent = assign.dataset.location || "No location";
       document.getElementById("assignClaimCode").textContent = assign.dataset.claimCode || "Already used";
       document.getElementById("assignUserId").value = "";
       VendAD.openModal("assignModal", assign);
@@ -195,22 +209,43 @@
     var copy = e.target.closest("[data-copy-target]");
     if (copy) {
       navigator.clipboard.writeText(document.getElementById(copy.dataset.copyTarget).textContent)
-        .then(function () { window.showToast("Copied to the clipboard.", "success"); })
+        .then(function () { window.showToast("Copied.", "success"); })
         .catch(function () { window.showToast("Couldn't copy. Select the text and copy it by hand.", "error"); });
     }
   });
 
-  function filterDevices() {
-    var userId = document.getElementById("userFilter").value;
+  (function () {
+    var tabs = document.querySelector("[data-admin-tabs]");
+    if (!tabs) return;
+    var search = document.querySelector("[data-admin-search]");
+    var account = document.querySelector("[data-admin-account]");
     var rows = document.querySelectorAll("#deviceTable tbody tr");
-    var shown = 0;
-    rows.forEach(function (row) {
-      var match = userId === "" || row.dataset.userId === userId || (userId === "unassigned" && row.dataset.userId === "");
-      row.hidden = !match;
-      if (match) shown++;
+    var filter = "all";
+    function render() {
+      tabs.querySelectorAll("[data-filter]").forEach(function (t) { t.setAttribute("aria-pressed", String(t.dataset.filter === filter)); });
+      var text = search.value.trim().toLowerCase();
+      var shown = 0;
+      rows.forEach(function (row) {
+        var on = (filter === "all"
+            || (filter === "online" && row.dataset.online === "true")
+            || (filter === "offline" && row.dataset.online === "false")
+            || (filter === "unassigned" && row.dataset.userId === ""))
+          && (!account.value || row.dataset.userId === account.value)
+          && (!text || row.dataset.text.indexOf(text) >= 0);
+        row.hidden = !on;
+        if (on) shown++;
+      });
+      document.getElementById("deviceCount").textContent = shown === rows.length ? rows.length + " devices" : shown + " of " + rows.length + " shown";
+      document.getElementById("deviceFilterEmpty").hidden = shown > 0;
+    }
+    tabs.addEventListener("click", function (e) {
+      var tab = e.target.closest("[data-filter]");
+      if (!tab) return;
+      filter = tab.dataset.filter;
+      render();
     });
-    document.getElementById("deviceCount").textContent = userId === "" ? "Showing all " + rows.length : "Showing " + shown + " of " + rows.length;
-    document.getElementById("deviceFilterEmpty").hidden = shown > 0;
-  }
+    search.addEventListener("input", render);
+    account.addEventListener("change", render);
+  })();
 </script>
 }

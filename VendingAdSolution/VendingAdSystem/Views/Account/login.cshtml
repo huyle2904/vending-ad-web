@@ -2,36 +2,16 @@
 @{
     ViewData["Title"] = "Sign in";
     Layout = "_LayoutLogin";
-    var year = DateTime.UtcNow.Year;
 }
 
-<div class="auth-b">
-  <main class="auth-b__form" aria-labelledby="authTitle">
-    <a class="auth-brand" href="/account/login" aria-label="VendAD">
-      <span class="auth-brand__mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><rect x="3" y="4" width="18" height="12" rx="2.5" fill="currentColor"/><rect x="9" y="18" width="6" height="2" rx="1" fill="currentColor"/></svg></span>
-      <span class="auth-brand__name">VendAD</span>
-    </a>
-    <div class="auth-b__body">
-      <h1 class="auth-b__title" id="authTitle">Every screen, on&nbsp;schedule.</h1>
-      <p class="auth-b__lede">Sign in to upload ads, build playlists and decide what each vending screen plays, hour by hour.</p>
-      <partial name="_LoginForm" model="Model" />
-    </div>
-    <p class="auth-foot">© @year VendAD</p>
-  </main>
-  <section class="auth-b__wall" aria-label="Ads running on VendAD screens">
-    <div class="wall">
-      <div class="wall__col">
-        <img src="~/images/showcase/cold-brew-launch.jpg" alt="Cold brew ad: an espresso machine pouring into a cup" />
-        <img src="~/images/showcase/summer-sale.jpg" alt="Summer sale ad: 20 percent off cold drinks" />
-        <img src="~/images/showcase/latte-your-way.jpg" alt="Latte ad with milk being steamed" />
-        <img src="~/images/showcase/berry-yogurt-cup.jpg" alt="Berry yogurt ad with raspberries" />
-      </div>
-      <div class="wall__col wall__col--offset">
-        <img src="~/images/showcase/fresh-orange-juice.jpg" alt="Orange juice ad beside an orange tree" />
-        <img src="~/images/showcase/healthy-picks.jpg" alt="Healthy picks ad with a basket of vegetables" />
-        <img src="~/images/showcase/pay-by-qr.jpg" alt="Pay by QR ad on a blue background" />
-        <img src="~/images/showcase/veggie-crisps.jpg" alt="Veggie crisps ad with a crate of carrots" />
-      </div>
-    </div>
+<main class="auth-box" aria-labelledby="authTitle">
+  <div class="auth-brand">
+    <span class="brand__logo" aria-hidden="true">VA</span>
+    <span class="brand__name">VendAD<small>Content manager for vending screens</small></span>
+  </div>
+  <section class="card auth-card">
+    <h1 class="auth-title" id="authTitle">Sign in</h1>
+    <partial name="_LoginForm" model="Model" />
   </section>
-</div>
+  <p class="auth-help">Forgot your password? Ask your administrator to reset it.</p>
+</main>

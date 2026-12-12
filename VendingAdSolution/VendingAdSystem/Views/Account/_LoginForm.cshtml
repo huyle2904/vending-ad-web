@@ -9,7 +9,7 @@
 
   @if (errors.Any())
   {
-    <div class="auth-alert" role="alert" id="loginErrors">
+    <div class="note note--bad auth-alert" role="alert" id="loginErrors">
       <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
       <div>
         @foreach (var error in errors)
@@ -41,7 +41,6 @@
   </label>
 
   <button type="submit" class="btn btn--primary btn--block auth-submit">Sign in</button>
-  <p class="auth-help">Forgot your password? Ask your administrator to reset it.</p>
 </form>
 <script>
   (function () {

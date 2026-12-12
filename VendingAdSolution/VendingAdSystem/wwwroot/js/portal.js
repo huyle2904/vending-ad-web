@@ -1,4 +1,4 @@
-// VendAD portal shell: toasts, menus, modals, mobile navigation.
+// VendAD portal shell: toasts, menus, dialogs and side panels, bulk selection, mobile navigation.
 (function () {
   "use strict";
 
@@ -10,25 +10,25 @@
   };
 
   // ---------- Toasts ----------
-  var TOAST = {
-    success: { title: "Done", icon: "bi-check-circle-fill" },
-    error: { title: "Something went wrong", icon: "bi-exclamation-octagon-fill" },
-    warning: { title: "Heads up", icon: "bi-exclamation-triangle-fill" }
+  var TOAST_ICON = {
+    success: "bi-check-circle-fill",
+    error: "bi-exclamation-octagon-fill",
+    warning: "bi-exclamation-triangle-fill",
+    info: "bi-info-circle-fill"
   };
 
-  window.showToast = function (message, type, title) {
+  window.showToast = function (message, type) {
     if (!message) return;
     var stack = document.getElementById("toastStack");
     if (!stack) return;
-    var kind = TOAST[type] ? type : "success";
+    var kind = TOAST_ICON[type] ? type : "success";
     var toast = document.createElement("div");
     toast.className = "toast toast--" + kind;
     toast.setAttribute("role", kind === "error" ? "alert" : "status");
     toast.innerHTML =
-      '<i class="bi ' + TOAST[kind].icon + ' toast__icon" aria-hidden="true"></i>' +
-      '<div><div class="toast__title"></div><div class="toast__msg"></div></div>' +
-      '<button type="button" class="toast__close" aria-label="Dismiss notification"><i class="bi bi-x-lg" aria-hidden="true"></i></button>';
-    toast.querySelector(".toast__title").textContent = title || TOAST[kind].title;
+      '<i class="bi ' + TOAST_ICON[kind] + ' toast__icon" aria-hidden="true"></i>' +
+      '<div class="toast__body"><span class="toast__msg"></span></div>' +
+      '<button type="button" class="toast__close" aria-label="Dismiss"><i class="bi bi-x-lg" aria-hidden="true"></i></button>';
     toast.querySelector(".toast__msg").textContent = message;
     var timer;
     function dismiss() {
@@ -41,7 +41,7 @@
     toast.addEventListener("mouseleave", function () { timer = setTimeout(dismiss, 3000); });
     stack.appendChild(toast);
     requestAnimationFrame(function () { toast.classList.add("is-shown"); });
-    timer = setTimeout(dismiss, kind === "error" ? 7000 : 4500);
+    timer = setTimeout(dismiss, kind === "error" ? 7000 : 4000);
   };
 
   // ---------- Menus ----------
@@ -66,7 +66,6 @@
         if (open) {
           var first = menu.querySelector(FOCUSABLE);
           if (first && event.detail === 0) first.focus();
-          menu.dispatchEvent(new CustomEvent("menu:open", { bubbles: true }));
         }
       }
       return;
@@ -77,12 +76,13 @@
 
   // A menu item is hidden once its menu closes; hand focus back to the menu's button instead.
   function focusTarget(el) {
-    var menu = el && el.closest(".menu");
+    var menu = el && el.closest && el.closest(".menu");
     var toggle = menu && menu.id && document.querySelector("[aria-controls='" + menu.id + "']");
     return toggle || el;
   }
 
-  // ---------- Modals ----------
+  // ---------- Dialogs and side panels ----------
+  // Both are elements with [hidden]; .modal is centred, .panel slides in from the right.
   var openStack = [];
 
   function openModal(id, opener) {
@@ -93,7 +93,7 @@
     modal._opener = focusTarget(opener || document.activeElement);
     openStack.push(modal);
     document.body.classList.add("has-modal");
-    var target = modal.querySelector("[autofocus]") || modal.querySelector(".modal__body " + FOCUSABLE) || modal.querySelector(FOCUSABLE);
+    var target = modal.querySelector("[autofocus]") || modal.querySelector(".modal__body " + FOCUSABLE + ", .panel__body " + FOCUSABLE) || modal.querySelector(FOCUSABLE);
     if (target) setTimeout(function () { target.focus(); }, 30);
     modal.dispatchEvent(new CustomEvent("modal:open"));
   }
@@ -117,7 +117,7 @@
     }
     var closer = event.target.closest("[data-modal-close]");
     if (closer) {
-      var modal = closer.closest(".modal");
+      var modal = closer.closest(".modal, .panel");
       if (modal) closeModal(modal);
     }
   });
@@ -140,7 +140,7 @@
   });
 
   // ---------- Confirm dialog ----------
-  // <button data-confirm="Delete this device?" data-confirm-detail="..." data-confirm-action="Delete device">
+  // <button data-confirm="Delete 3 videos?" data-confirm-detail="..." data-confirm-action="Delete videos">
   var confirmModal;
   function ensureConfirm() {
     if (confirmModal) return confirmModal;
@@ -157,7 +157,7 @@
       '<div class="modal__panel modal__panel--sm">' +
       '<div class="modal__head"><span class="modal__icon modal__icon--bad"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i></span>' +
       '<div><h2 class="modal__title" id="confirmTitle"></h2><p class="modal__sub" id="confirmDetail"></p></div></div>' +
-      '<div class="modal__foot"><button type="button" class="btn btn--secondary" data-modal-close autofocus>Cancel</button>' +
+      '<div class="modal__foot"><button type="button" class="btn" data-modal-close autofocus>Cancel</button>' +
       '<button type="button" class="btn btn--danger-solid" data-confirm-ok></button></div></div>';
     document.body.appendChild(confirmModal);
     return confirmModal;
@@ -189,7 +189,68 @@
     });
   }, true);
 
-  window.VendAD = { openModal: openModal, closeModal: closeModal, closeMenus: closeMenus, confirm: confirmAction };
+  // ---------- Bulk selection ----------
+  // Rows: <tr data-select="id"> with <input class="row-check">. Header: <input class="check-all">.
+  // Clicking a row (outside buttons, links and fields) toggles it. The bar shows while anything is selected.
+  function bulk(options) {
+    var table = options.table;
+    var bar = options.bar;
+    var selected = new Set();
+    var noun = options.noun || ["item", "items"];
+
+    function rows() { return Array.prototype.filter.call(table.querySelectorAll("tbody tr[data-select]"), function (r) { return !r.hidden; }); }
+    function sync() {
+      table.querySelectorAll("tbody tr[data-select]").forEach(function (row) {
+        var on = selected.has(row.dataset.select);
+        row.classList.toggle("is-selected", on);
+        var box = row.querySelector(".row-check");
+        if (box) box.checked = on;
+      });
+      var visible = rows();
+      var all = table.querySelector(".check-all");
+      if (all) {
+        var picked = visible.filter(function (r) { return selected.has(r.dataset.select); }).length;
+        all.checked = visible.length > 0 && picked === visible.length;
+        all.indeterminate = picked > 0 && picked < visible.length;
+      }
+      if (bar) {
+        bar.classList.toggle("is-shown", selected.size > 0);
+        var count = bar.querySelector("[data-bulk-count]");
+        if (count) count.innerHTML = selected.size + ' <span class="bulk__noun">' + (selected.size === 1 ? noun[0] : noun[1]) + "</span> selected";
+      }
+      if (options.onChange) options.onChange(Array.from(selected));
+    }
+
+    table.addEventListener("change", function (e) {
+      if (e.target.classList.contains("check-all")) {
+        rows().forEach(function (r) { if (e.target.checked) selected.add(r.dataset.select); else selected.delete(r.dataset.select); });
+        sync();
+      } else if (e.target.classList.contains("row-check")) {
+        var row = e.target.closest("tr[data-select]");
+        if (e.target.checked) selected.add(row.dataset.select); else selected.delete(row.dataset.select);
+        sync();
+      }
+    });
+    table.addEventListener("click", function (e) {
+      var row = e.target.closest("tbody tr[data-select]");
+      if (!row || e.target.closest("button, a, input, label, select, form, .menu")) return;
+      if (selected.has(row.dataset.select)) selected.delete(row.dataset.select); else selected.add(row.dataset.select);
+      sync();
+    });
+    if (bar) {
+      var clear = bar.querySelector("[data-bulk-clear]");
+      if (clear) clear.addEventListener("click", function () { selected.clear(); sync(); });
+    }
+    sync();
+
+    return {
+      selected: function () { return Array.from(selected); },
+      clear: function () { selected.clear(); sync(); },
+      sync: sync
+    };
+  }
+
+  window.VendAD = { openModal: openModal, closeModal: closeModal, closeMenus: closeMenus, confirm: confirmAction, bulk: bulk };
 
   // ---------- Mobile navigation ----------
   function closeNav() {

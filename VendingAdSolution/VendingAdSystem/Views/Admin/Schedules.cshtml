@@ -1,4 +1,3 @@
-@using VendingAdSystem.Helpers
 @model List<PlaybackSchedule>
 @{
     var users = (List<User>)ViewBag.Users;
@@ -12,70 +11,101 @@
     var filtered = selectedUserId.HasValue || selectedDeviceId.HasValue || !string.IsNullOrWhiteSpace(keyword);
     string BadgeFor(string key) => key switch
     {
-        "onair" => "badge--live",
-        "waiting" => "badge--ok",
-        "upcoming" => "badge--info",
-        "paused" => "badge--warn",
-        _ => ""
+        "onair" => "status--ok",
+        "waiting" => "status--info",
+        "upcoming" => "status--info",
+        "paused" => "status--warn",
+        _ => "status--idle"
     };
 }
 
 <div class="admin-content-page">
   <header class="page-head">
     <div>
-      <h1 class="page-title">All schedules</h1>
+      <h1>All schedules</h1>
       <p class="page-sub">@DisplayFormat.Plural(Model.Count, "schedule")@(filtered ? " match the filters" : " across every account")</p>
     </div>
   </header>
 
-  <form method="get" action="/admin/schedules" class="filterbar" role="search">
-    <label class="field">
-      <span class="field__label">Account</span>
-      <select name="userId" class="select">
-        <option value="">All accounts</option>
-        @foreach (var user in users)
-        {
-          <option value="@user.Id" selected="@(selectedUserId == user.Id)">@user.Username</option>
-        }
-      </select>
-    </label>
-    <label class="field">
-      <span class="field__label">Device</span>
-      <select name="deviceId" class="select">
-        <option value="">All devices</option>
-        @foreach (var device in devices)
-        {
-          <option value="@device.Id" selected="@(selectedDeviceId == device.Id)">@device.DeviceCode</option>
-        }
-      </select>
-    </label>
-    <label class="field filterbar__grow">
-      <span class="field__label">Search</span>
-      <span class="input-icon"><i class="bi bi-search" aria-hidden="true"></i><input type="search" name="keyword" value="@keyword" class="input" placeholder="Schedule, account or video" /></span>
-    </label>
-    <div class="filterbar__actions">
-      <button type="submit" class="btn btn--primary">Apply</button>
-      @if (filtered)
-      {
-        <a href="/admin/schedules" class="btn btn--ghost">Clear</a>
-      }
-    </div>
-  </form>
-
   @if (!Model.Any())
   {
     <section class="card">
-      <div class="empty">
-        <div class="empty__icon"><i class="bi bi-calendar-week" aria-hidden="true"></i></div>
-        <p class="empty__title">@(filtered ? "No schedules match" : "No schedules yet")</p>
-        <p class="empty__text">@(filtered ? "Try another account, device or search term." : "Schedules appear here as operators create them.")</p>
+      <form method="get" action="/admin/schedules" class="toolbar" role="search">
+        <label>
+          <span class="sr-only">Account</span>
+          <select name="userId" class="select">
+            <option value="">All accounts</option>
+            @foreach (var user in users)
+            {
+              <option value="@user.Id" selected="@(selectedUserId == user.Id)">@user.Username</option>
+            }
+          </select>
+        </label>
+        <label>
+          <span class="sr-only">Device</span>
+          <select name="deviceId" class="select">
+            <option value="">All devices</option>
+            @foreach (var device in devices)
+            {
+              <option value="@device.Id" selected="@(selectedDeviceId == device.Id)">@device.DeviceCode</option>
+            }
+          </select>
+        </label>
+        <label class="search">
+          <span class="sr-only">Search</span>
+          <i class="bi bi-search" aria-hidden="true"></i><input type="search" name="keyword" value="@keyword" class="input" placeholder="Schedule, account or video" />
+        </label>
+        <div class="toolbar__actions">
+          <button type="submit" class="btn">Apply</button>
+          @if (filtered)
+          {
+            <a href="/admin/schedules" class="btn btn--ghost">Clear</a>
+          }
+        </div>
+      </form>
+      <div class="empty-state">
+        <p class="empty-state__title">@(filtered ? "No schedules match" : "No schedules yet")</p>
+        <p>@(filtered ? "Try another account, device or search term." : "Schedules appear here as operators create them.")</p>
       </div>
     </section>
   }
   else
   {
-    <section class="card table-card">
-      <table class="table admin-schedules-table">
+    <section class="card">
+      <form method="get" action="/admin/schedules" class="toolbar" role="search">
+        <label>
+          <span class="sr-only">Account</span>
+          <select name="userId" class="select">
+            <option value="">All accounts</option>
+            @foreach (var user in users)
+            {
+              <option value="@user.Id" selected="@(selectedUserId == user.Id)">@user.Username</option>
+            }
+          </select>
+        </label>
+        <label>
+          <span class="sr-only">Device</span>
+          <select name="deviceId" class="select">
+            <option value="">All devices</option>
+            @foreach (var device in devices)
+            {
+              <option value="@device.Id" selected="@(selectedDeviceId == device.Id)">@device.DeviceCode</option>
+            }
+          </select>
+        </label>
+        <label class="search">
+          <span class="sr-only">Search</span>
+          <i class="bi bi-search" aria-hidden="true"></i><input type="search" name="keyword" value="@keyword" class="input" placeholder="Schedule, account or video" />
+        </label>
+        <div class="toolbar__actions">
+          <button type="submit" class="btn">Apply</button>
+          @if (filtered)
+          {
+            <a href="/admin/schedules" class="btn btn--ghost">Clear</a>
+          }
+        </div>
+      </form>
+      <table class="table table--stack">
         <thead>
           <tr>
             <th scope="col">Schedule</th>
@@ -92,24 +122,24 @@
             var status = DisplayFormat.Status(s, utcNow);
             var codes = s.Devices.Select(d => d.Device.DeviceCode).OrderBy(c => c).ToList();
             <tr>
-              <td data-label="Schedule">
-                <span class="media-cell__text"><strong class="truncate">@s.Name</strong><span class="muted">@DisplayFormat.Plural(s.Items.Count, "video")@(s.IsImmediate ? " · played now" : "")</span></span>
+              <td data-label="Schedule" class="cell-title">
+                <span class="cell-stack"><strong class="truncate">@s.Name</strong><span class="sub">@DisplayFormat.Plural(s.Items.Count, "video")@(s.IsImmediate ? " · played now" : "")</span></span>
               </td>
-              <td data-label="Account" class="ink-2">@(s.User?.Username ?? usernames.GetValueOrDefault(s.UserId) ?? "Unknown")</td>
+              <td data-label="Account">@(s.User?.Username ?? usernames.GetValueOrDefault(s.UserId) ?? "Unknown")</td>
               <td data-label="Devices">
-                <ul class="chips chips--tight">
+                <div class="tags">
                   @foreach (var code in codes.Take(2))
                   {
-                    <li class="chip">@code</li>
+                    <span class="tag">@code</span>
                   }
                   @if (codes.Count > 2)
                   {
-                    <li class="chip chip--muted" title="@string.Join(", ", codes.Skip(2))">+@(codes.Count - 2)</li>
+                    <span class="tag" title="@string.Join(", ", codes.Skip(2))">+@(codes.Count - 2)</span>
                   }
-                </ul>
+                </div>
               </td>
-              <td data-label="When"><span class="media-cell__text"><span class="nowrap">@DisplayFormat.TimeRange(s.StartTime, s.EndTime)</span><span class="muted nowrap">@DisplayFormat.DateRange(s.StartDate, s.EndDate)</span></span></td>
-              <td data-label="Status"><span class="badge @BadgeFor(status.Key)" title="@status.Detail">@status.Label</span></td>
+              <td data-label="When"><span class="cell-stack"><span class="nowrap">@DisplayFormat.TimeRange(s.StartTime, s.EndTime)</span><span class="nowrap">@DisplayFormat.DateRange(s.StartDate, s.EndDate)</span></span></td>
+              <td data-label="Status" class="cell-status"><span class="status @BadgeFor(status.Key)" title="@status.Detail">@status.Label</span></td>
               <td class="cell-actions">
                 <div class="row-actions">
                   @if (status.Key != "ended")
@@ -117,7 +147,7 @@
                     <form method="post" action="/admin/schedules/toggle">
                       @Html.AntiForgeryToken()
                       <input type="hidden" name="scheduleId" value="@s.Id" />
-                      <button type="submit" class="btn btn--secondary btn--sm">@(s.IsActive ? "Pause" : "Resume")</button>
+                      <button type="submit" class="btn btn--sm">@(s.IsActive ? "Pause" : "Resume")</button>
                     </form>
                   }
                   <form method="post" action="/admin/schedules/delete">

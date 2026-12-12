@@ -1,4 +1,3 @@
-@using VendingAdSystem.Helpers
 @model List<Playlist>
 @{
     var users = (List<User>)ViewBag.Users;
@@ -12,49 +11,70 @@
 <div class="admin-content-page">
   <header class="page-head">
     <div>
-      <h1 class="page-title">All playlists</h1>
+      <h1>All playlists</h1>
       <p class="page-sub">@DisplayFormat.Plural(Model.Count, "playlist")@(filtered ? " match the filters" : " across every account")</p>
     </div>
   </header>
 
-  <form method="get" action="/admin/playlists" class="filterbar" role="search">
-    <label class="field">
-      <span class="field__label">Account</span>
-      <select name="userId" class="select">
-        <option value="">All accounts</option>
-        @foreach (var user in users)
-        {
-          <option value="@user.Id" selected="@(selectedUserId == user.Id)">@user.Username</option>
-        }
-      </select>
-    </label>
-    <label class="field filterbar__grow">
-      <span class="field__label">Search</span>
-      <span class="input-icon"><i class="bi bi-search" aria-hidden="true"></i><input type="search" name="keyword" value="@keyword" class="input" placeholder="Playlist or video name" /></span>
-    </label>
-    <div class="filterbar__actions">
-      <button type="submit" class="btn btn--primary">Apply</button>
-      @if (filtered)
-      {
-        <a href="/admin/playlists" class="btn btn--ghost">Clear</a>
-      }
-    </div>
-  </form>
-
   @if (!Model.Any())
   {
     <section class="card">
-      <div class="empty">
-        <div class="empty__icon"><i class="bi bi-collection-play" aria-hidden="true"></i></div>
-        <p class="empty__title">@(filtered ? "No playlists match" : "No playlists yet")</p>
-        <p class="empty__text">@(filtered ? "Try another account or search term." : "Playlists appear here as operators create them.")</p>
+      <form method="get" action="/admin/playlists" class="toolbar" role="search">
+        <label>
+          <span class="sr-only">Account</span>
+          <select name="userId" class="select">
+            <option value="">All accounts</option>
+            @foreach (var user in users)
+            {
+              <option value="@user.Id" selected="@(selectedUserId == user.Id)">@user.Username</option>
+            }
+          </select>
+        </label>
+        <label class="search">
+          <span class="sr-only">Search</span>
+          <i class="bi bi-search" aria-hidden="true"></i><input type="search" name="keyword" value="@keyword" class="input" placeholder="Playlist or video name" />
+        </label>
+        <div class="toolbar__actions">
+          <button type="submit" class="btn">Apply</button>
+          @if (filtered)
+          {
+            <a href="/admin/playlists" class="btn btn--ghost">Clear</a>
+          }
+        </div>
+      </form>
+      <div class="empty-state">
+        <p class="empty-state__title">@(filtered ? "No playlists match" : "No playlists yet")</p>
+        <p>@(filtered ? "Try another account or search term." : "Playlists appear here as operators create them.")</p>
       </div>
     </section>
   }
   else
   {
-    <section class="card table-card">
-      <table class="table">
+    <section class="card">
+      <form method="get" action="/admin/playlists" class="toolbar" role="search">
+        <label>
+          <span class="sr-only">Account</span>
+          <select name="userId" class="select">
+            <option value="">All accounts</option>
+            @foreach (var user in users)
+            {
+              <option value="@user.Id" selected="@(selectedUserId == user.Id)">@user.Username</option>
+            }
+          </select>
+        </label>
+        <label class="search">
+          <span class="sr-only">Search</span>
+          <i class="bi bi-search" aria-hidden="true"></i><input type="search" name="keyword" value="@keyword" class="input" placeholder="Playlist or video name" />
+        </label>
+        <div class="toolbar__actions">
+          <button type="submit" class="btn">Apply</button>
+          @if (filtered)
+          {
+            <a href="/admin/playlists" class="btn btn--ghost">Clear</a>
+          }
+        </div>
+      </form>
+      <table class="table table--stack">
         <thead>
           <tr>
             <th scope="col">Playlist</th>
@@ -71,19 +91,19 @@
             var items = playlist.Items.OrderBy(i => i.OrderIndex).ToList();
             var firstThumb = items.Select(i => i.Media?.ThumbnailUrl).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t)) ?? placeholder;
             <tr>
-              <td data-label="Playlist">
-                <span class="media-cell">
-                  <span class="thumb thumb--sm"><img src="@firstThumb" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
-                  <span class="media-cell__text"><strong class="truncate">@playlist.Name</strong><span class="muted truncate">@string.Join(", ", items.Take(3).Select(i => i.Media?.FileName))@(items.Count > 3 ? "…" : "")</span></span>
+              <td data-label="Playlist" class="cell-title">
+                <span class="content">
+                  <span class="thumb"><img src="@firstThumb" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
+                  <span class="cell-stack"><strong class="truncate">@playlist.Name</strong><span class="sub truncate">@string.Join(", ", items.Take(3).Select(i => i.Media?.FileName))@(items.Count > 3 ? "…" : "")</span></span>
                 </span>
               </td>
-              <td data-label="Account" class="ink-2">@(playlist.User?.Username ?? "Unknown")</td>
+              <td data-label="Account">@(playlist.User?.Username ?? "Unknown")</td>
               <td data-label="Videos" class="nowrap">@items.Count</td>
-              <td data-label="Created" class="muted nowrap">@DisplayFormat.Date(playlist.CreatedAt)</td>
-              <td data-label="Status"><span class="badge @(playlist.IsActive ? "badge--ok" : "")"><span class="dot" aria-hidden="true"></span>@(playlist.IsActive ? "Active" : "Inactive")</span></td>
+              <td data-label="Created" class="nowrap">@DisplayFormat.Date(playlist.CreatedAt)</td>
+              <td data-label="Status" class="cell-status"><span class="status @(playlist.IsActive ? "status--ok" : "status--idle")">@(playlist.IsActive ? "Active" : "Inactive")</span></td>
               <td class="cell-actions">
                 <div class="row-actions">
-                  <button type="button" class="btn btn--secondary btn--sm" data-edit-playlist data-playlist-id="@playlist.Id" data-name="@playlist.Name" data-active="@(playlist.IsActive ? "true" : "false")">Edit</button>
+                  <button type="button" class="btn btn--sm" data-edit-playlist data-playlist-id="@playlist.Id" data-name="@playlist.Name" data-active="@(playlist.IsActive ? "true" : "false")">Edit</button>
                   <form method="post" action="/admin/playlists/delete">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="playlistId" value="@playlist.Id" />
@@ -104,7 +124,7 @@
   <div class="modal__panel modal__panel--sm">
     <div class="modal__head">
       <div><h2 class="modal__title" id="editPlaylistTitle">Edit playlist</h2></div>
-      <button type="button" class="btn btn--ghost btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+      <button type="button" class="btn btn--ghost btn--sm btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
     </div>
     <form method="post" action="/admin/playlists/update">
       @Html.AntiForgeryToken()
@@ -116,11 +136,11 @@
         </div>
         <label class="check">
           <input type="checkbox" name="isActive" value="true" id="editPlaylistActive" />
-          <span>Active <span class="muted">(available to schedules)</span></span>
+          <span>Active <span class="sub">(available to schedules)</span></span>
         </label>
       </div>
       <div class="modal__foot">
-        <button type="button" class="btn btn--secondary" data-modal-close>Cancel</button>
+        <button type="button" class="btn" data-modal-close>Cancel</button>
         <button type="submit" class="btn btn--primary">Save playlist</button>
       </div>
     </form>

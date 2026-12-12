@@ -1,4 +1,3 @@
-@using VendingAdSystem.Helpers
 @model List<Media>
 @{
     ViewData["Title"] = "Videos";
@@ -12,148 +11,146 @@
     var totalSeconds = Model.Sum(v => v.DurationSeconds ?? 0);
 }
 
-<div class="videos-page">
-  <header class="page-head">
-    <div>
-      <h1 class="page-title">Videos</h1>
-      <p class="page-sub" id="videoStats">
-        @if (Model.Any())
-        {
-          <text>@DisplayFormat.Plural(uploads, "upload")@(links > 0 ? $" and {DisplayFormat.Plural(links, "YouTube link")}" : "") · @DisplayFormat.FileSize(totalBytes) · @DisplayFormat.Duration(totalSeconds) of footage</text>
-        }
-        else
-        {
-          <text>Everything you upload here can go into playlists and schedules.</text>
-        }
-      </p>
-    </div>
-    <div class="page-head__actions">
-      <a class="btn btn--secondary" href="/portal/youtube"><i class="bi bi-youtube" aria-hidden="true"></i>Add YouTube link</a>
-      <button type="button" class="btn btn--primary" onclick="openVideoPicker(event)"><i class="bi bi-arrow-up-circle" aria-hidden="true"></i>Upload videos</button>
-    </div>
-  </header>
+<header class="page-head">
+  <div>
+    <h1>Videos</h1>
+    <p class="page-sub" id="videoStats">
+      @if (Model.Any())
+      {
+        <text>@DisplayFormat.Plural(uploads, "upload")@(links > 0 ? $" · {DisplayFormat.Plural(links, "YouTube link")}" : "") · @DisplayFormat.FileSize(totalBytes) · @DisplayFormat.Duration(totalSeconds) total</text>
+      }
+      else
+      {
+        <text>Upload videos here, then put them in playlists and schedules.</text>
+      }
+    </p>
+  </div>
+  <div class="page-head__actions">
+    <a class="btn" href="/portal/youtube"><i class="bi bi-youtube" aria-hidden="true"></i>Add YouTube link</a>
+    <button type="button" class="btn btn--primary" onclick="openVideoPicker(event)"><i class="bi bi-upload" aria-hidden="true"></i>Upload videos</button>
+  </div>
+</header>
 
-  <section class="dropzone" id="dropZone" role="button" tabindex="0" aria-describedby="dropZoneHint" aria-label="Upload videos: drop files here or press Enter to choose" onclick="openVideoPicker(event)" onkeydown="onDropZoneKeydown(event)" ondragover="onDropDragOver(event)" ondragleave="onDropDragLeave(event)" ondrop="onDropFile(event)">
-    <input type="file" id="videoFile" accept="video/*" multiple onchange="onFileSelect(this)" hidden />
-    <span class="dropzone__icon" aria-hidden="true"><i class="bi bi-cloud-arrow-up"></i></span>
-    <div class="dropzone__copy">
-      <p class="dropzone__title">Drop videos here, or <span class="dropzone__link">choose files</span></p>
-      <p class="muted" id="dropZoneHint">MP4, MOV or WebM, up to 50 MB each. We capture a thumbnail for you.</p>
-    </div>
-    <div class="dropzone__status" id="uploadLoading" hidden aria-live="polite"><span class="spinner" aria-hidden="true"></span><span id="uploadLoadingText">Uploading…</span></div>
-  </section>
-  <ul id="uploadQueueList" class="upload-queue" hidden aria-live="polite"></ul>
+<section class="dropzone" id="dropZone" role="button" tabindex="0" aria-describedby="dropZoneHint" aria-label="Upload videos: drop files here or press Enter to choose" onclick="openVideoPicker(event)" onkeydown="onDropZoneKeydown(event)" ondragover="onDropDragOver(event)" ondragleave="onDropDragLeave(event)" ondrop="onDropFile(event)">
+  <input type="file" id="videoFile" accept="video/*" multiple onchange="onFileSelect(this)" hidden />
+  <i class="bi bi-cloud-arrow-up dropzone__icon" aria-hidden="true"></i>
+  <span class="dropzone__title">Drop videos here or <span class="dropzone__link">choose files</span></span>
+  <span class="sub" id="dropZoneHint">MP4, MOV or WebM, up to 50 MB each. A thumbnail is made for you.</span>
+  <span class="dropzone__status" id="uploadLoading" hidden aria-live="polite"><i class="bi bi-arrow-repeat spin" aria-hidden="true"></i><span id="uploadLoadingText">Uploading…</span></span>
+</section>
+<ul id="uploadQueueList" class="upload-queue card" hidden aria-live="polite"></ul>
 
-  <section class="library" id="videoLibrary" aria-labelledby="libraryTitle">
-    <div class="toolbar library__toolbar">
-      <h2 class="section-title" id="libraryTitle">Library <span class="muted">@Model.Count</span></h2>
-      <form method="get" action="/portal/videos" id="videoFilterForm" class="toolbar__form" role="search">
-        <label class="input-icon toolbar__search">
-          <span class="sr-only">Search videos</span>
-          <i class="bi bi-search" aria-hidden="true"></i>
-          <input class="input" type="search" name="q" value="@videoQuery" placeholder="Search by file name" />
-        </label>
-        <label class="toolbar__sort">
-          <span class="sr-only">Sort by</span>
-          <select class="select" name="sortBy" onchange="this.form.submit()">
-            <option value="uploadedAt" selected="@(videoSortBy == "uploadedat")">Upload date</option>
-            <option value="fileName" selected="@(videoSortBy == "filename")">Name</option>
-            <option value="fileSize" selected="@(videoSortBy == "filesize")">File size</option>
-          </select>
-        </label>
-        <label class="toolbar__sort">
-          <span class="sr-only">Order</span>
-          <select class="select" name="sortDir" onchange="this.form.submit()">
-            <option value="desc" selected="@(videoSortDir == "desc")">@(videoSortBy == "filename" ? "Z to A" : videoSortBy == "filesize" ? "Largest first" : "Newest first")</option>
-            <option value="asc" selected="@(videoSortDir == "asc")">@(videoSortBy == "filename" ? "A to Z" : videoSortBy == "filesize" ? "Smallest first" : "Oldest first")</option>
-          </select>
-        </label>
-      </form>
-      <button class="btn btn--secondary" type="button" id="toggleDeleteModeBtn" onclick="startBatchDeleteMode()" disabled="@(!Model.Any())"><i class="bi bi-check2-square" aria-hidden="true"></i>Select</button>
-    </div>
+<section class="card" id="videoLibrary" aria-label="Video library">
+  <form method="get" action="/portal/videos" id="videoFilterForm" class="toolbar" role="search">
+    <label class="search"><i class="bi bi-search" aria-hidden="true"></i><input class="input" type="search" name="q" value="@videoQuery" placeholder="Search file name" aria-label="Search videos" /></label>
+    <select class="select" name="sortBy" aria-label="Sort by" onchange="this.form.submit()">
+      <option value="uploadedAt" selected="@(videoSortBy == "uploadedat")">Sort: upload date</option>
+      <option value="fileName" selected="@(videoSortBy == "filename")">Sort: name</option>
+      <option value="fileSize" selected="@(videoSortBy == "filesize")">Sort: file size</option>
+    </select>
+    <select class="select" name="sortDir" aria-label="Order" onchange="this.form.submit()">
+      <option value="desc" selected="@(videoSortDir == "desc")">@(videoSortBy == "filename" ? "Z to A" : videoSortBy == "filesize" ? "Largest first" : "Newest first")</option>
+      <option value="asc" selected="@(videoSortDir == "asc")">@(videoSortBy == "filename" ? "A to Z" : videoSortBy == "filesize" ? "Smallest first" : "Oldest first")</option>
+    </select>
+    <span class="toolbar__meta">@DisplayFormat.Plural(Model.Count, "video")</span>
+  </form>
 
-    <div class="bulkbar" id="deleteActions" hidden>
-      <span id="selectedDeleteCount" aria-live="polite">0 selected</span>
-      <span class="spacer"></span>
-      <button type="button" class="btn btn--ghost btn--sm" onclick="cancelDeleteMode()">Cancel</button>
-      <button type="button" class="btn btn--danger-solid btn--sm" onclick="confirmBatchDelete()"><i class="bi bi-trash3" aria-hidden="true"></i>Delete selected</button>
-    </div>
-
-    @if (!Model.Any())
+  @if (!Model.Any())
+  {
+    if (string.IsNullOrWhiteSpace(videoQuery))
     {
-      <div class="card">
-        @if (string.IsNullOrWhiteSpace(videoQuery))
-        {
-          <div class="empty">
-            <div class="empty__icon"><i class="bi bi-film" aria-hidden="true"></i></div>
-            <p class="empty__title">Your library is empty</p>
-            <p class="empty__text">Upload your first ad above. Short loops of 10 to 30 seconds work best on vending screens.</p>
-          </div>
-        }
-        else
-        {
-          <div class="empty">
-            <div class="empty__icon"><i class="bi bi-search" aria-hidden="true"></i></div>
-            <p class="empty__title">No videos match “@videoQuery”</p>
-            <a class="btn btn--secondary" href="/portal/videos">Clear search</a>
-          </div>
-        }
+      <div class="empty-state">
+        <p class="empty-state__title">No videos yet</p>
+        <p>Upload your first ad. Loops of 10 to 30 seconds work best on vending screens.</p>
       </div>
     }
     else
     {
-      <ul class="media-grid">
+      <div class="empty-state">
+        No videos match “@videoQuery”. <a class="btn btn--sm" href="/portal/videos">Clear search</a>
+      </div>
+    }
+  }
+  else
+  {
+    <table class="table table--stack clickable-rows" data-video-table>
+      <thead>
+        <tr>
+          <th class="cell-check"><input type="checkbox" class="check-all" aria-label="Select all videos" /></th>
+          <th>Video</th>
+          <th>Length</th>
+          <th>Size</th>
+          <th class="col-wide">In playlists</th>
+          <th>Added</th>
+          <th class="right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
         @foreach (var video in Model)
         {
           var playlistNames = video.PlaylistItems.Select(i => i.Playlist).Where(p => p != null).DistinctBy(p => p.Id).Select(p => p.Name).ToList();
           var isYouTube = video.MediaType == MediaType.YouTube;
-          <li class="media-card video-list-row" onclick="toggleRowSelection(event, this)">
-            <label class="media-card__select" onclick="event.stopPropagation()">
-              <input type="checkbox" class="delete-check" value="@video.Id" onchange="onDeleteCheckChange(this)" aria-label="Select @video.FileName" />
-            </label>
-            <button type="button" class="thumb media-card__thumb" data-preview-src="@video.FileUrl" data-preview-name="@video.FileName" data-preview-youtube="@(isYouTube ? "true" : "false")" aria-label="Preview @video.FileName">
-              <img src="@(string.IsNullOrWhiteSpace(video.ThumbnailUrl) ? placeholder : video.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" />
-              <span class="media-card__play" aria-hidden="true"><i class="bi bi-play-fill"></i></span>
-              @if (isYouTube)
-              {
-                <span class="media-card__tag"><i class="bi bi-youtube" aria-hidden="true"></i>YouTube</span>
-              }
-              else if (video.DurationSeconds.HasValue)
-              {
-                <span class="media-card__tag">@DisplayFormat.Duration(video.DurationSeconds)</span>
-              }
-            </button>
-            <div class="media-card__body">
-              <p class="media-card__name truncate" title="@video.FileName">@video.FileName</p>
-              <p class="media-card__meta muted">@(isYouTube ? "YouTube" : DisplayFormat.FileSize(video.FileSize)) · Added @DisplayFormat.ShortDate(video.UploadedAt)</p>
-              <p class="media-card__use @(playlistNames.Any() ? "" : "muted")" title="@string.Join(", ", playlistNames)">
-                @if (playlistNames.Any())
-                {
-                  <i class="bi bi-collection-play" aria-hidden="true"></i>@($"In {DisplayFormat.Plural(playlistNames.Count, "playlist")}")
-                }
-                else
-                {
-                  <text>Not in a playlist</text>
-                }
-              </p>
-            </div>
-            <div class="media-card__menu menu-wrap" onclick="event.stopPropagation()">
-              <button type="button" class="btn btn--ghost btn--sm btn--icon" data-menu-toggle aria-expanded="false" aria-controls="videoMenu-@video.Id" aria-label="More actions for @video.FileName"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
-              <div class="menu" id="videoMenu-@video.Id">
-                <a class="menu__item" href="@video.FileUrl" target="_blank" rel="noopener noreferrer"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>@(isYouTube ? "Open on YouTube" : "Open file")</a>
-                <div class="menu__sep"></div>
-                <form method="post" action="/portal/videos/delete">
-                  @Html.AntiForgeryToken()
-                  <input type="hidden" name="videoId" value="@video.Id" />
-                  <button class="menu__item menu__item--danger" type="submit" data-confirm="Delete “@video.FileName”?" data-confirm-detail="@(playlistNames.Any() ? "It's in " + string.Join(", ", playlistNames) + ". Videos used by a playlist or schedule can't be deleted until you remove them there." : "It will be removed from your library for good.")" data-confirm-action="Delete video"><i class="bi bi-trash3" aria-hidden="true"></i>Delete</button>
-                </form>
+          <tr class="video-list-row" data-select="@video.Id" data-name="@video.FileName">
+            <td class="cell-check"><input type="checkbox" class="row-check" aria-label="Select @video.FileName" /></td>
+            <td data-label="Video" class="cell-title">
+              <div class="content">
+                <button type="button" class="thumb thumb-btn" data-preview-src="@video.FileUrl" data-preview-name="@video.FileName" data-preview-youtube="@(isYouTube ? "true" : "false")" aria-label="Preview @video.FileName">
+                  <img src="@(string.IsNullOrWhiteSpace(video.ThumbnailUrl) ? placeholder : video.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" />
+                </button>
+                <div><span class="t" title="@video.FileName">@video.FileName</span>@if (isYouTube) {<span class="sub">YouTube link</span>}</div>
               </div>
-            </div>
-          </li>
+            </td>
+            <td data-label="Length" class="num nowrap">@(isYouTube ? "–" : DisplayFormat.Duration(video.DurationSeconds))</td>
+            <td data-label="Size" class="num nowrap">@(isYouTube ? "Streamed" : DisplayFormat.FileSize(video.FileSize))</td>
+            <td data-label="In playlists" class="col-wide">
+              @if (playlistNames.Any())
+              {
+                <div class="tags">
+                  @foreach (var name in playlistNames.Take(2))
+                  {
+                    <span class="tag">@name</span>
+                  }
+                  @if (playlistNames.Count > 2)
+                  {
+                    <span class="tag" title="@string.Join(", ", playlistNames.Skip(2))">+@(playlistNames.Count - 2)</span>
+                  }
+                </div>
+              }
+              else
+              {
+                <span class="none">None</span>
+              }
+            </td>
+            <td data-label="Added" class="nowrap">@DisplayFormat.ShortDate(video.UploadedAt)</td>
+            <td class="cell-actions">
+              <div class="row-actions">
+                <button type="button" class="btn btn--sm" data-preview-src="@video.FileUrl" data-preview-name="@video.FileName" data-preview-youtube="@(isYouTube ? "true" : "false")"><i class="bi bi-play-fill" aria-hidden="true"></i>Preview</button>
+                <div class="menu-wrap">
+                  <button type="button" class="btn btn--ghost btn--sm btn--icon" data-menu-toggle aria-expanded="false" aria-controls="videoMenu-@video.Id" aria-label="More actions for @video.FileName"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
+                  <div class="menu" id="videoMenu-@video.Id">
+                    <a class="menu__item" href="@video.FileUrl" target="_blank" rel="noopener noreferrer"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>@(isYouTube ? "Open on YouTube" : "Open file")</a>
+                    <div class="menu__sep"></div>
+                    <form method="post" action="/portal/videos/delete">
+                      @Html.AntiForgeryToken()
+                      <input type="hidden" name="videoId" value="@video.Id" />
+                      <button class="menu__item menu__item--danger" type="submit" data-confirm="Delete “@video.FileName”?" data-confirm-detail="@(playlistNames.Any() ? "It is in " + string.Join(", ", playlistNames) + ". Remove it there first: videos in a playlist or schedule can't be deleted." : "It is removed from your library for good.")" data-confirm-action="Delete video"><i class="bi bi-trash3" aria-hidden="true"></i>Delete</button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            </td>
+          </tr>
         }
-      </ul>
-    }
-  </section>
+      </tbody>
+    </table>
+  }
+</section>
+
+<div class="bulk" data-video-bulk role="region" aria-label="Bulk actions">
+  <span class="bulk__count" data-bulk-count></span>
+  <button type="button" class="btn btn--sm btn--danger-solid" onclick="confirmBatchDelete()"><i class="bi bi-trash3" aria-hidden="true"></i>Delete</button>
+  <span class="bulk__sep" aria-hidden="true"></span>
+  <button type="button" class="btn btn--sm btn--ghost" data-bulk-clear>Clear</button>
 </div>
 
 <div class="modal" id="previewModal" hidden role="dialog" aria-modal="true" aria-labelledby="previewTitle">
@@ -161,7 +158,7 @@
   <div class="modal__panel modal__panel--wide">
     <div class="modal__head">
       <div><h2 class="modal__title" id="previewTitle">Preview</h2></div>
-      <button type="button" class="btn btn--ghost btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+      <button type="button" class="btn btn--ghost btn--sm btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
     </div>
     <div class="modal__body">
       <video class="preview-video" id="previewVideo" controls playsinline preload="metadata"></video>
@@ -176,6 +173,7 @@
     var uploadQueue = [];
     var uploadQueueSeq = 0;
     var uploadInProgress = false;
+    var selection = null;
 
     window.openVideoPicker = function (event) {
       if (event && event.target && event.target.id === "videoFile") return;
@@ -223,10 +221,10 @@
     }
 
     var STATUS = {
-      pending: { icon: "bi-hourglass-split", text: "Waiting" },
-      uploading: { icon: "bi-arrow-repeat", text: "Uploading" },
-      success: { icon: "bi-check-circle-fill", text: "Uploaded" },
-      failed: { icon: "bi-x-circle-fill", text: "Failed" }
+      pending: { icon: "bi-hourglass-split", text: "Waiting", cls: "status--idle" },
+      uploading: { icon: "bi-arrow-repeat", text: "Uploading", cls: "status--info" },
+      success: { icon: "bi-check-circle-fill", text: "Uploaded", cls: "status--ok" },
+      failed: { icon: "bi-x-circle-fill", text: "Failed", cls: "status--bad" }
     };
 
     function escapeHtml(str) {
@@ -239,9 +237,9 @@
       list.innerHTML = uploadQueue.map(function (item) {
         var s = STATUS[item.status];
         return '<li class="upload-item is-' + item.status + '">'
-          + '<i class="bi ' + s.icon + '" aria-hidden="true"></i>'
           + '<span class="upload-item__name truncate" title="' + escapeHtml(item.name) + '">' + escapeHtml(item.name) + '</span>'
-          + '<span class="upload-item__meta">' + item.size + ' · ' + s.text + (item.message ? ': ' + escapeHtml(item.message) : '') + '</span>'
+          + '<span class="sub">' + item.size + (item.message ? ' · ' + escapeHtml(item.message) : '') + '</span>'
+          + '<span class="status ' + s.cls + '">' + s.text + '</span>'
           + '</li>';
       }).join("");
     }
@@ -284,10 +282,10 @@
         var successes = uploadQueue.filter(function (x) { return x.status === "success"; }).length;
         if (hadSuccess) {
           await refreshLibrary();
-          if (failures === 0) window.showToast(successes === 1 ? "Your video is in the library." : successes + " videos are in the library.", "success", "Upload complete");
-          else window.showToast(successes + " uploaded, " + failures + " failed. See the list above.", "warning", "Upload finished with errors");
+          if (failures === 0) window.showToast(successes === 1 ? "Uploaded. The video is in your library." : successes + " videos uploaded.", "success");
+          else window.showToast(successes + " uploaded, " + failures + " failed. See the list above.", "warning");
         } else if (failures > 0) {
-          window.showToast(failures === 1 ? "The video couldn't be uploaded." : failures + " videos couldn't be uploaded.", "error", "Upload failed");
+          window.showToast(failures === 1 ? "The video couldn't be uploaded." : failures + " videos couldn't be uploaded.", "error");
         }
       }
     }
@@ -370,7 +368,7 @@
           var current = document.getElementById(id);
           if (fresh && current) current.replaceWith(fresh);
         });
-        resetBatchDeleteMode();
+        initLibrary();
       } catch (e) {
         /* the upload itself succeeded; a manual reload shows it */
       }
@@ -385,47 +383,22 @@
       if (files.length) enqueueFiles(files);
     };
 
-    // Batch delete
-    function library() { return document.getElementById("videoLibrary"); }
-    window.startBatchDeleteMode = function () {
-      library().classList.add("is-selecting");
-      document.getElementById("deleteActions").hidden = false;
-      updateBatchDeleteCount();
-    };
-    window.cancelDeleteMode = function () {
-      document.querySelectorAll(".delete-check").forEach(function (cb) { cb.checked = false; });
-      resetBatchDeleteMode();
-    };
-    function resetBatchDeleteMode() {
-      library().classList.remove("is-selecting");
-      document.getElementById("deleteActions").hidden = true;
-      document.querySelectorAll(".media-card.is-selected").forEach(function (row) { row.classList.remove("is-selected"); });
-      updateBatchDeleteCount();
+    // Selection and bulk delete. The library is replaced after uploads, so selection is set up again then.
+    function initLibrary() {
+      var table = document.querySelector("[data-video-table]");
+      var bar = document.querySelector("[data-video-bulk]");
+      bar.classList.remove("is-shown");
+      selection = table ? VendAD.bulk({ table: table, bar: bar, noun: ["video", "videos"] }) : null;
     }
-    window.onDeleteCheckChange = function (input) {
-      input.closest(".media-card").classList.toggle("is-selected", input.checked);
-      updateBatchDeleteCount();
-    };
-    window.toggleRowSelection = function (event, row) {
-      if (!library().classList.contains("is-selecting")) return;
-      if (event.target.closest("button, a, input, label, form, .media-card__menu")) {
-        if (event.target.closest(".media-card__thumb")) event.preventDefault(); else return;
-      }
-      var checkbox = row.querySelector(".delete-check");
-      checkbox.checked = !checkbox.checked;
-      window.onDeleteCheckChange(checkbox);
-    };
-    function updateBatchDeleteCount() {
-      var selected = document.querySelectorAll(".delete-check:checked").length;
-      document.getElementById("selectedDeleteCount").textContent = selected + " selected";
-    }
+    initLibrary();
+
     window.confirmBatchDelete = function () {
-      var selected = Array.prototype.map.call(document.querySelectorAll(".delete-check:checked"), function (x) { return x.value; });
-      if (!selected.length) { window.showToast("Select at least one video first.", "warning"); return; }
+      var selected = selection ? selection.selected() : [];
+      if (!selected.length) return;
       var trigger = document.createElement("button");
       trigger.setAttribute("data-confirm", "Delete " + selected.length + (selected.length === 1 ? " video?" : " videos?"));
-      trigger.setAttribute("data-confirm-detail", "Videos used by a playlist or schedule can't be deleted until you remove them there.");
-      trigger.setAttribute("data-confirm-action", "Delete videos");
+      trigger.setAttribute("data-confirm-detail", "They are removed from your library for good. Videos in a playlist or schedule can't be deleted until you remove them there.");
+      trigger.setAttribute("data-confirm-action", "Delete " + selected.length + (selected.length === 1 ? " video" : " videos"));
       VendAD.confirm(trigger, function () {
         var form = document.createElement("form");
         form.method = "post";
@@ -441,8 +414,8 @@
 
     // Preview
     document.addEventListener("click", function (event) {
-      var thumb = event.target.closest(".media-card__thumb");
-      if (!thumb || library().classList.contains("is-selecting")) return;
+      var thumb = event.target.closest("[data-preview-src]");
+      if (!thumb) return;
       if (thumb.dataset.previewYoutube === "true") { window.open(thumb.dataset.previewSrc, "_blank", "noopener"); return; }
       document.getElementById("previewTitle").textContent = thumb.dataset.previewName;
       var video = document.getElementById("previewVideo");

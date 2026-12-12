@@ -10,11 +10,13 @@
     var isPortalUser = (sessionUserId != null && sessionUserId > 0) || principal.IsInRole("User");
     var isAdmin = !string.IsNullOrEmpty(adminEmail) || principal.IsInRole("Admin");
     var displayName = Context.Session.GetString("UserDisplayName") ?? principal.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value ?? userEmail ?? adminEmail ?? "Account";
-    var roleLabel = isAdmin ? "Administrator" : "Operator";
+    var roleLabel = isAdmin && !isPortalUser ? "Administrator" : "Operator";
     var avatar = string.IsNullOrWhiteSpace(displayName) ? "U" : displayName.Trim().Substring(0, 1).ToUpperInvariant();
     var currentUrl = Context.Request.Path.ToString().ToLowerInvariant().TrimEnd('/');
     var homeUrl = isAdmin && !isPortalUser ? "/admin" : "/portal/dashboard";
+    var devicesUrl = isPortalUser ? "/portal/devices" : "/admin/devices";
     var pageTitle = ViewData["Title"]?.ToString() ?? "VendAD";
+    var fleet = await FleetSummary.ForRequestAsync(Context);
 
     var toastMessages = new List<Dictionary<string, string>>();
     if (TempData["Success"] is string successMessage && !string.IsNullOrWhiteSpace(successMessage))
@@ -26,37 +28,41 @@
 
     bool IsAt(string href, bool exact = false) => exact ? currentUrl == href : currentUrl == href || currentUrl.StartsWith(href + "/");
 
-    // Top-level links stay in the bar; a group with Menu = true collapses into one dropdown.
-    var groups = new List<(string Title, bool Menu, List<(string Label, string Href, string Icon, bool Active)> Items)>();
+    var groups = new List<(string Title, List<(string Label, string Href, string Icon, bool Active, int? Count)> Items)>();
     if (isPortalUser)
     {
-        groups.Add(("Workspace", false, new()
+        groups.Add(("Operate", new()
         {
-            ("Overview", "/portal/dashboard", "bi-house", IsAt("/portal/dashboard")),
-            ("Schedules", "/portal/schedules", "bi-calendar-week", IsAt("/portal/schedules")),
-            ("Devices", "/portal/devices", "bi-display", IsAt("/portal/devices")),
-            ("Videos", "/portal/videos", "bi-film", IsAt("/portal/videos")),
-            ("Playlists", "/portal/playlist", "bi-collection-play", IsAt("/portal/playlist")),
-            ("YouTube", "/portal/youtube", "bi-youtube", IsAt("/portal/youtube")),
+            ("Overview", "/portal/dashboard", "bi-grid", IsAt("/portal/dashboard"), null),
+            ("Devices", "/portal/devices", "bi-display", IsAt("/portal/devices"), fleet?.Total),
+            ("Schedules", "/portal/schedules", "bi-calendar3", IsAt("/portal/schedules"), null),
+        }));
+        groups.Add(("Content", new()
+        {
+            ("Videos", "/portal/videos", "bi-film", IsAt("/portal/videos"), null),
+            ("Playlists", "/portal/playlist", "bi-list-ul", IsAt("/portal/playlist"), null),
+            ("YouTube", "/portal/youtube", "bi-youtube", IsAt("/portal/youtube"), null),
         }));
     }
     if (isAdmin)
     {
-        groups.Add(("Admin", isPortalUser, new()
+        groups.Add(("Admin", new()
         {
-            ("Overview", "/admin", "bi-house", IsAt("/admin", exact: true)),
-            ("Accounts", "/admin/users", "bi-people", IsAt("/admin/users")),
-            ("Devices", "/admin/devices", "bi-display", IsAt("/admin/devices")),
-            ("App updates", "/admin/app-update", "bi-phone", IsAt("/admin/app-update")),
+            ("Overview", "/admin", "bi-grid", IsAt("/admin", exact: true), null),
+            ("Accounts", "/admin/users", "bi-people", IsAt("/admin/users"), null),
+            ("Devices", "/admin/devices", "bi-display", IsAt("/admin/devices"), isPortalUser ? null : fleet?.Total),
+            ("App updates", "/admin/app-update", "bi-phone", IsAt("/admin/app-update"), null),
         }));
-        groups.Add(("Content", true, new()
+        groups.Add(("All content", new()
         {
-            ("Videos", "/admin/videos", "bi-film", IsAt("/admin/videos")),
-            ("Playlists", "/admin/playlists", "bi-collection-play", IsAt("/admin/playlists")),
-            ("YouTube", "/admin/youtube", "bi-youtube", IsAt("/admin/youtube")),
-            ("Schedules", "/admin/schedules", "bi-calendar-week", IsAt("/admin/schedules")),
+            ("Videos", "/admin/videos", "bi-film", IsAt("/admin/videos"), null),
+            ("Playlists", "/admin/playlists", "bi-list-ul", IsAt("/admin/playlists"), null),
+            ("Schedules", "/admin/schedules", "bi-calendar3", IsAt("/admin/schedules"), null),
+            ("YouTube", "/admin/youtube", "bi-youtube", IsAt("/admin/youtube"), null),
         }));
     }
+    var onlinePct = fleet is { Total: > 0 } ? (100.0 * fleet.Online / fleet.Total).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "0";
+    var offlinePct = fleet is { Total: > 0 } ? (100.0 * fleet.Offline / fleet.Total).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "0";
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -64,89 +70,86 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="request-verification-token" content="@antiforgeryTokens.RequestToken" />
-  <meta name="theme-color" content="#F6F4EF" />
-  <title>@pageTitle · VendAD</title>
+  <meta name="theme-color" content="#ffffff" />
+  <title>@pageTitle - VendAD</title>
   <link rel="icon" href="~/favicon.svg" type="image/svg+xml" />
-  <link rel="preload" href="~/fonts/instrument-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="~/fonts/instrument-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" asp-append-version="true" />
   <link rel="stylesheet" href="~/css/app.css" asp-append-version="true" />
-  <link rel="stylesheet" href="~/css/theme.css" asp-append-version="true" />
-  <link rel="stylesheet" href="~/css/shell.css" asp-append-version="true" />
+  <link rel="stylesheet" href="~/css/pages.css" asp-append-version="true" />
   @await RenderSectionAsync("Head", required: false)
 </head>
-<body class="app">
+<body>
   <a class="skip-link" href="#main">Skip to content</a>
 
-  <header class="topnav">
-    <div class="topnav__inner">
-      <a class="brand" href="@homeUrl" aria-label="VendAD home">
-        <span class="brand__mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><rect x="3" y="4" width="18" height="12" rx="2.5" fill="currentColor"/><rect x="9" y="18" width="6" height="2" rx="1" fill="currentColor"/></svg></span>
-        <span class="brand__name">VendAD</span>
-      </a>
-      <nav class="topnav__links" aria-label="Main">
+  <header class="mobile-bar">
+    <button type="button" class="btn btn--ghost btn--icon" data-nav-toggle aria-expanded="false" aria-controls="sidebar" aria-label="Menu"><i class="bi bi-list" aria-hidden="true"></i></button>
+    <a class="brand__link" href="@homeUrl"><span class="brand__logo" aria-hidden="true">VA</span>VendAD</a>
+    @await Html.PartialAsync("_NotificationsMenu", "Mobile")
+  </header>
+
+  <div class="shell">
+    <aside class="side" id="sidebar" aria-label="Sidebar">
+      <div class="brand">
+        <a class="brand__link" href="@homeUrl" aria-label="VendAD home">
+          <span class="brand__logo" aria-hidden="true">VA</span>
+          <span class="brand__name">VendAD<small>@(isPortalUser ? "Content manager" : "Admin console")</small></span>
+        </a>
+        @await Html.PartialAsync("_NotificationsMenu", "Side")
+      </div>
+      <nav class="nav" aria-label="Main">
         @foreach (var group in groups)
         {
-          if (!group.Menu)
+          <p class="nav__group">@group.Title</p>
+          foreach (var item in group.Items)
           {
-            foreach (var item in group.Items)
-            {
-              <a class="topnav__link" href="@item.Href" aria-current="@(item.Active ? "page" : null)">@item.Label</a>
-            }
-          }
-          else
-          {
-            var menuId = "navMenu" + group.Title;
-            var groupActive = group.Items.Any(i => i.Active);
-            <div class="menu-wrap">
-              <button type="button" class="topnav__link @(groupActive ? "is-current" : "")" data-menu-toggle aria-expanded="false" aria-controls="@menuId">@group.Title <i class="bi bi-chevron-down" aria-hidden="true"></i></button>
-              <div class="menu menu--left" id="@menuId">
-                @foreach (var item in group.Items)
-                {
-                  <a class="menu__item" href="@item.Href" aria-current="@(item.Active ? "page" : null)"><i class="bi @item.Icon" aria-hidden="true"></i>@item.Label</a>
-                }
-              </div>
-            </div>
+            <a class="nav__link" href="@item.Href" aria-current="@(item.Active ? "page" : null)" data-nav-close>
+              <i class="bi @item.Icon" aria-hidden="true"></i>@item.Label
+              @if (item.Count.HasValue)
+              {
+                <span class="nav__count">@item.Count</span>
+              }
+            </a>
           }
         }
       </nav>
-      <div class="topnav__actions">
-        <partial name="_NotificationsMenu" />
-        <div class="menu-wrap">
-          <button type="button" class="avatar-btn" data-menu-toggle aria-expanded="false" aria-controls="userMenu" aria-label="Account menu for @displayName">
-            <span class="avatar" aria-hidden="true">@avatar</span>
-          </button>
-          <div class="menu" id="userMenu">
-            <div class="menu__head">
-              <span class="avatar avatar--lg" aria-hidden="true">@avatar</span>
-              <span class="menu__who"><strong class="truncate">@displayName</strong><span class="muted">@roleLabel</span></span>
-            </div>
-            <a class="menu__item" href="/profile"><i class="bi bi-person" aria-hidden="true"></i>Account and password</a>
-            <a class="menu__item" href="/settings"><i class="bi bi-sliders" aria-hidden="true"></i>Settings</a>
-            <div class="menu__sep"></div>
-            <form method="post" action="/account/logout">
-              @Html.AntiForgeryToken()
-              <button type="submit" class="menu__item"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Sign out</button>
-            </form>
-          </div>
-        </div>
-        <button type="button" class="btn btn--secondary btn--icon nav-toggle" data-nav-toggle aria-expanded="false" aria-controls="mobileNav" aria-label="Menu"><i class="bi bi-list" aria-hidden="true"></i></button>
-      </div>
-    </div>
-  </header>
-  <nav class="mobile-nav" id="mobileNav" aria-label="Main">
-    @foreach (var group in groups)
-    {
-      <p class="mobile-nav__title">@group.Title</p>
-      foreach (var item in group.Items)
+      @if (fleet is { Total: > 0 })
       {
-        <a class="mobile-nav__link" href="@item.Href" aria-current="@(item.Active ? "page" : null)" data-nav-close><i class="bi @item.Icon" aria-hidden="true"></i>@item.Label</a>
+        <a class="fleet" href="@devicesUrl@(fleet.Offline > 0 && isPortalUser ? "#offline" : "")" aria-label="Fleet: @fleet.Online of @fleet.Total online. @(fleet.Offline > 0 ? fleet.Offline + " offline." : "")">
+          <b>Fleet</b> · @fleet.Online of @fleet.Total online
+          <span class="fleet__bar" aria-hidden="true"><i class="ok" style="width:@onlinePct%"></i><i class="bad" style="width:@offlinePct%"></i></span>
+          @if (fleet.Offline > 0)
+          {
+            <span class="sub">@fleet.Offline offline @(fleet.Offline == 1 ? "needs" : "need") a check</span>
+          }
+          else
+          {
+            <span class="sub">Every device is online</span>
+          }
+        </a>
       }
-    }
-  </nav>
-  <main id="main" class="page" tabindex="-1">
-    @RenderBody()
-  </main>
+      <div class="side__user menu-wrap">
+        <button type="button" class="user-btn" data-menu-toggle aria-expanded="false" aria-controls="userMenu" aria-label="Account menu for @displayName">
+          <span class="avatar" aria-hidden="true">@avatar</span>
+          <span class="user-btn__text"><span class="truncate">@displayName</span><span class="sub">@roleLabel</span></span>
+          <i class="bi bi-chevron-expand" aria-hidden="true"></i>
+        </button>
+        <div class="menu menu--up" id="userMenu">
+          <a class="menu__item" href="/profile"><i class="bi bi-person" aria-hidden="true"></i>Account and password</a>
+          <a class="menu__item" href="/settings"><i class="bi bi-gear" aria-hidden="true"></i>Settings</a>
+          <div class="menu__sep"></div>
+          <form method="post" action="/account/logout">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="menu__item"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Sign out</button>
+          </form>
+        </div>
+      </div>
+    </aside>
+    <div class="side-scrim" data-nav-close></div>
+
+    <main id="main" class="main" tabindex="-1">
+      @RenderBody()
+    </main>
+  </div>
 
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
   <script type="application/json" id="serverToasts">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(toastMessages))</script>

@@ -1,4 +1,3 @@
-@using VendingAdSystem.Helpers
 @model AppUpdateInfo
 @{
     ViewData["Title"] = "App updates";
@@ -13,20 +12,20 @@
 <div class="app-update-page">
   <header class="page-head">
     <div>
-      <h1 class="page-title">App updates</h1>
+      <h1>App updates</h1>
       <p class="page-sub">Publish a new build of the Android player. Every device downloads it the next time it checks for updates.</p>
     </div>
   </header>
 
   <div class="update-grid">
-    <section class="panel release" aria-labelledby="currentReleaseTitle">
-      <header class="panel__head"><h2 class="panel__title" id="currentReleaseTitle">Live release</h2>@if (hasRelease) {<span class="badge badge--ok"><span class="dot" aria-hidden="true"></span>Live</span>}</header>
+    <section class="card release" aria-labelledby="currentReleaseTitle">
+      <header class="card__head"><h2 class="card__title" id="currentReleaseTitle">Live release</h2>@if (hasRelease) {<span class="status status--ok">Live</span>}</header>
+      <div class="card__body">
       @if (!hasRelease)
       {
-        <div class="empty empty--compact">
-          <div class="empty__icon"><i class="bi bi-phone" aria-hidden="true"></i></div>
-          <p class="empty__title">No build published yet</p>
-          <p class="empty__text">Upload the first APK to make it available to players.</p>
+        <div class="empty-state">
+          <p class="empty-state__title">No build published yet</p>
+          <p>Upload the first APK to make it available to players.</p>
         </div>
       }
       else
@@ -38,7 +37,7 @@
           {
             <div><dt>Size</dt><dd>@DisplayFormat.FileSize(Model.FileSize)</dd></div>
           }
-          <div><dt>File</dt><dd id="currentApkUrl">@if (!string.IsNullOrEmpty(Model.ApkUrl)) {<a class="link" href="@Model.ApkUrl" download>@Model.ApkUrl.Split('/').Last()</a>} else {<span class="muted">Not uploaded</span>}</dd></div>
+          <div><dt>File</dt><dd id="currentApkUrl">@if (!string.IsNullOrEmpty(Model.ApkUrl)) {<a href="@Model.ApkUrl" download>@Model.ApkUrl.Split('/').Last()</a>} else {<span class="sub">Not uploaded</span>}</dd></div>
           @if (!string.IsNullOrWhiteSpace(Model.Sha256))
           {
             <div class="kv__stack"><dt>SHA-256</dt><dd><code class="hash" title="@Model.Sha256">@Model.Sha256</code></dd></div>
@@ -47,16 +46,17 @@
         @if (!string.IsNullOrEmpty(Model.Notes))
         {
           <div class="release__notes">
-            <h3 class="block-title">Release notes</h3>
+            <h3 class="detail-block__title">Release notes</h3>
             <p>@Model.Notes</p>
           </div>
         }
       }
+      </div>
     </section>
 
-    <section class="panel" aria-labelledby="uploadReleaseTitle">
-      <header class="panel__head"><h2 class="panel__title" id="uploadReleaseTitle">Publish a new version</h2></header>
-      <form id="apkUploadForm" class="form-stack" enctype="multipart/form-data" method="post" action="/api/app/upload" novalidate>
+    <section class="card" aria-labelledby="uploadReleaseTitle">
+      <header class="card__head"><h2 class="card__title" id="uploadReleaseTitle">Publish a new version</h2></header>
+      <form id="apkUploadForm" class="card__body form-stack" enctype="multipart/form-data" method="post" action="/api/app/upload" novalidate>
         @Html.AntiForgeryToken()
         <div class="field">
           <label class="field__label" for="version">Version</label>
@@ -65,7 +65,7 @@
           <p class="field__error" id="versionError" hidden>Use a version like 1.0.1.</p>
         </div>
         <div class="field">
-          <label class="field__label" for="notes">Release notes <span class="muted">(optional)</span></label>
+          <label class="field__label" for="notes">Release notes <span class="sub">(optional)</span></label>
           <textarea id="notes" name="notes" class="textarea" rows="3" maxlength="2000" placeholder="What changed in this version?"></textarea>
         </div>
         <div class="field">
@@ -73,14 +73,14 @@
           <label class="filepick" for="file">
             <input type="file" id="file" name="file" accept=".apk" required aria-labelledby="apkLabel" aria-describedby="fileError" />
             <span class="filepick__icon" aria-hidden="true"><i class="bi bi-file-earmark-arrow-up"></i></span>
-            <span class="filepick__text"><strong id="fileName">Choose an .apk file</strong><span class="muted">Up to 100 MB</span></span>
+            <span class="filepick__text"><strong id="fileName">Choose an .apk file</strong><span class="sub">Up to 100 MB</span></span>
           </label>
           <p class="field__error" id="fileError" hidden>Choose an .apk file to upload.</p>
         </div>
 
         <div class="progress" id="uploadProgress" hidden>
           <div class="progress__track"><span id="progressBar"></span></div>
-          <p class="muted" id="progressText" aria-live="polite">Uploading…</p>
+          <p class="sub" id="progressText" aria-live="polite">Uploading…</p>
         </div>
 
         <button type="submit" class="btn btn--primary" id="uploadBtn"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>Publish version</button>

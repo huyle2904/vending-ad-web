@@ -1,4 +1,3 @@
-@using VendingAdSystem.Helpers
 @model List<Playlist>
 @{
     var medias = (List<Media>)ViewBag.Medias;
@@ -8,123 +7,106 @@
     string MediaMeta(Media m) => m.MediaType == MediaType.YouTube ? "YouTube" : $"{DisplayFormat.Duration(m.DurationSeconds)} · {DisplayFormat.FileSize(m.FileSize)}";
 }
 
-<div class="playlists-page">
-  <header class="page-head">
-    <div>
-      <h1 class="page-title">Playlists</h1>
-      <p class="page-sub">
-        @if (Model.Any())
+<header class="page-head">
+  <div>
+    <h1>Playlists</h1>
+    <p class="page-sub">
+      @if (Model.Any())
+      {
+        <text>@DisplayFormat.Plural(Model.Count, "playlist") · @DisplayFormat.Plural(totalVideos, "video") in total</text>
+      }
+      else
+      {
+        <text>Videos in a fixed order, ready to push to devices or use in schedules.</text>
+      }
+    </p>
+  </div>
+  <form method="post" action="/portal/playlist/create" class="page-head__actions create-inline">
+    @Html.AntiForgeryToken()
+    <label class="sr-only" for="playlistNameInput">New playlist name</label>
+    <input id="playlistNameInput" class="input" type="text" name="name" value="@ViewBag.PlaylistDraftName" placeholder="New playlist name" maxlength="200" required />
+    <button type="submit" class="btn btn--primary"><i class="bi bi-plus-lg" aria-hidden="true"></i>Create playlist</button>
+  </form>
+</header>
+
+@if (!Model.Any())
+{
+  <section class="card">
+    <div class="empty-state">
+      <p class="empty-state__title">No playlists yet</p>
+      <p>Name one above, then add videos from your library. One playlist per time of day is a good start.</p>
+      <a href="/portal/videos" class="btn"><i class="bi bi-film" aria-hidden="true"></i>Go to videos</a>
+    </div>
+  </section>
+}
+else
+{
+  <div class="playlist-grid">
+    @foreach (var playlist in Model)
+    {
+      var items = playlist.Items.OrderBy(i => i.OrderIndex).ToList();
+      var seconds = items.Sum(i => i.Media?.DurationSeconds ?? 0);
+      <section class="card playlist-item-card" aria-labelledby="playlistTitle-@playlist.Id">
+        <header class="card__head">
+          <div class="cell-stack">
+            <h2 class="card__title truncate" id="playlistTitle-@playlist.Id">@playlist.Name</h2>
+            <span class="sub">@DisplayFormat.Plural(items.Count, "video")@(seconds > 0 ? " · " + DisplayFormat.Duration(seconds) + " per loop" : "")</span>
+          </div>
+          <div class="card__head-actions">
+            <button type="button" class="btn btn--sm" data-add-videos="@playlist.Id" data-playlist-name="@playlist.Name"><i class="bi bi-plus-lg" aria-hidden="true"></i>Add videos</button>
+            <div class="menu-wrap">
+              <button type="button" class="btn btn--ghost btn--sm btn--icon" data-menu-toggle aria-expanded="false" aria-controls="playlistMenu-@playlist.Id" aria-label="More actions for @playlist.Name"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
+              <div class="menu" id="playlistMenu-@playlist.Id">
+                <button type="button" class="menu__item" data-rename-playlist="@playlist.Id" data-playlist-name="@playlist.Name" data-playlist-active="@(playlist.IsActive ? "true" : "false")"><i class="bi bi-pencil" aria-hidden="true"></i>Rename</button>
+                <div class="menu__sep"></div>
+                <form method="post" action="/portal/playlist/delete">
+                  @Html.AntiForgeryToken()
+                  <input type="hidden" name="playlistId" value="@playlist.Id" />
+                  <button type="submit" class="menu__item menu__item--danger" data-confirm="Delete “@playlist.Name”?" data-confirm-detail="The videos stay in your library. Schedules made from this playlist keep their own copy." data-confirm-action="Delete playlist"><i class="bi bi-trash3" aria-hidden="true"></i>Delete playlist</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        @if (!items.Any())
         {
-          <text>@DisplayFormat.Plural(Model.Count, "playlist") · @DisplayFormat.Plural(totalVideos, "video") lined up</text>
+          <p class="empty-inline">No videos yet. Use Add videos to start the loop.</p>
         }
         else
         {
-          <text>Group videos in the order they should play, then reuse them in any schedule.</text>
-        }
-      </p>
-    </div>
-  </header>
-
-  <form method="post" action="/portal/playlist/create" class="create-bar">
-    @Html.AntiForgeryToken()
-    <label class="create-bar__field">
-      <span class="field__label">New playlist</span>
-      <input id="playlistNameInput" class="input" type="text" name="name" value="@ViewBag.PlaylistDraftName" placeholder="For example: Morning coffee run" maxlength="200" required />
-    </label>
-    <button type="submit" class="btn btn--primary"><i class="bi bi-plus-lg" aria-hidden="true"></i>Create playlist</button>
-  </form>
-
-  @if (!Model.Any())
-  {
-    <section class="card">
-      <div class="empty">
-        <div class="empty__icon"><i class="bi bi-collection-play" aria-hidden="true"></i></div>
-        <p class="empty__title">No playlists yet</p>
-        <p class="empty__text">Name one above, then add videos from your library. A playlist for each time of day (breakfast, lunch, evening) is a good start.</p>
-        <a href="/portal/videos" class="btn btn--secondary"><i class="bi bi-film" aria-hidden="true"></i>Go to video library</a>
-      </div>
-    </section>
-  }
-  else
-  {
-    <div class="playlist-grid">
-      @foreach (var playlist in Model)
-      {
-        var items = playlist.Items.OrderBy(i => i.OrderIndex).ToList();
-        var seconds = items.Sum(i => i.Media?.DurationSeconds ?? 0);
-        <article class="playlist-card playlist-item-card">
-          <div class="playlist-card__cover" aria-hidden="true">
-            @for (var i = 0; i < 4; i++)
+          <ol class="order-list playlist-media-list" data-playlist-id="@playlist.Id">
+            @foreach (var item in items)
             {
-              var thumb = i < items.Count ? items[i].Media?.ThumbnailUrl : null;
-              <span class="playlist-card__tile">@if (!string.IsNullOrWhiteSpace(thumb)) {<img src="@thumb" alt="" loading="lazy" onerror="this.remove()" />}</span>
+              <li class="order-item playlist-media-row" draggable="true" data-playlist-item-id="@item.Id">
+                <i class="bi bi-grip-vertical order-item__handle" aria-hidden="true"></i>
+                <span class="order-item__index index">@(item.OrderIndex + 1)</span>
+                <span class="thumb"><img src="@(string.IsNullOrWhiteSpace(item.Media.ThumbnailUrl) ? placeholder : item.Media.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
+                <span class="cell-stack order-item__text"><span class="truncate">@item.Media.FileName</span><span class="sub">@MediaMeta(item.Media)</span></span>
+                <form method="post" action="/portal/playlist/remove-item">
+                  @Html.AntiForgeryToken()
+                  <input type="hidden" name="playlistItemId" value="@item.Id" />
+                  <button type="submit" class="btn btn--ghost btn--sm btn--icon" aria-label="Remove @item.Media.FileName" data-confirm="Remove this video from “@playlist.Name”?" data-confirm-detail="@item.Media.FileName stays in your library." data-confirm-action="Remove video"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                </form>
+              </li>
             }
-          </div>
-          <header class="playlist-card__head">
-            <div class="playlist-card__title">
-              <h2>@playlist.Name</h2>
-              <p class="muted">@DisplayFormat.Plural(items.Count, "video")@(seconds > 0 ? " · " + DisplayFormat.Duration(seconds) + " per loop" : "")</p>
-            </div>
-            <div class="playlist-card__actions">
-              <button type="button" class="btn btn--secondary btn--sm" data-add-videos="@playlist.Id" data-playlist-name="@playlist.Name"><i class="bi bi-plus-lg" aria-hidden="true"></i>Add videos</button>
-              <div class="menu-wrap">
-                <button type="button" class="btn btn--ghost btn--sm btn--icon" data-menu-toggle aria-expanded="false" aria-controls="playlistMenu-@playlist.Id" aria-label="More actions for @playlist.Name"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
-                <div class="menu" id="playlistMenu-@playlist.Id">
-                  <button type="button" class="menu__item" data-rename-playlist="@playlist.Id" data-playlist-name="@playlist.Name" data-playlist-active="@(playlist.IsActive ? "true" : "false")"><i class="bi bi-pencil" aria-hidden="true"></i>Rename</button>
-                  <div class="menu__sep"></div>
-                  <form method="post" action="/portal/playlist/delete">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="playlistId" value="@playlist.Id" />
-                    <button type="submit" class="menu__item menu__item--danger" data-confirm="Delete “@playlist.Name”?" data-confirm-detail="The videos stay in your library. Schedules made from this playlist keep their own copy of the list." data-confirm-action="Delete playlist"><i class="bi bi-trash3" aria-hidden="true"></i>Delete playlist</button>
-                  </form>
-                </div>
-              </div>
-            </div>
-          </header>
-
-          @if (!items.Any())
-          {
-            <div class="empty empty--compact empty--boxed">
-              <p class="empty__title">No videos yet</p>
-              <p class="empty__text">Add videos from your library to start the loop.</p>
-            </div>
-          }
-          else
-          {
-            <ol class="order-list playlist-media-list" data-playlist-id="@playlist.Id">
-              @foreach (var item in items)
-              {
-                <li class="order-item playlist-media-row" draggable="true" data-playlist-item-id="@item.Id">
-                  <span class="order-item__handle" aria-hidden="true"><i class="bi bi-grip-vertical"></i></span>
-                  <span class="order-item__index index">@(item.OrderIndex + 1)</span>
-                  <span class="thumb order-item__thumb"><img src="@(string.IsNullOrWhiteSpace(item.Media.ThumbnailUrl) ? placeholder : item.Media.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
-                  <span class="order-item__text"><span class="truncate">@item.Media.FileName</span><span class="muted">@MediaMeta(item.Media)</span></span>
-                  <form method="post" action="/portal/playlist/remove-item">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="playlistItemId" value="@item.Id" />
-                    <button type="submit" class="btn btn--ghost btn--sm btn--icon" aria-label="Remove @item.Media.FileName" data-confirm="Remove this video from “@playlist.Name”?" data-confirm-detail="@item.Media.FileName stays in your library." data-confirm-action="Remove video"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
-                  </form>
-                </li>
-              }
-            </ol>
-            <p class="playlist-card__hint muted"><i class="bi bi-arrows-move" aria-hidden="true"></i>Drag to reorder. The new order saves right away.</p>
-          }
-        </article>
-      }
-    </div>
-  }
-</div>
+          </ol>
+          <p class="list-note"><i class="bi bi-arrows-move" aria-hidden="true"></i> Drag rows to reorder. The order saves right away.</p>
+        }
+      </section>
+    }
+  </div>
+}
 
 <div class="modal" id="videoModal" hidden role="dialog" aria-modal="true" aria-labelledby="videoModalTitle">
   <div class="modal__scrim" data-modal-close></div>
-  <div class="modal__panel modal__panel--wide">
+  <div class="modal__panel">
     <div class="modal__head">
-      <span class="modal__icon"><i class="bi bi-collection-play" aria-hidden="true"></i></span>
       <div>
         <h2 class="modal__title" id="videoModalTitle">Add videos</h2>
-        <p class="modal__sub" id="videoModalSub">Pick one or more videos. They go to the end of the playlist.</p>
+        <p class="modal__sub" id="videoModalSub">Pick one or more. They go to the end of the playlist.</p>
       </div>
-      <button type="button" class="btn btn--ghost btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+      <button type="button" class="btn btn--ghost btn--sm btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
     </div>
     <form method="post" action="/portal/playlist/add-video">
       @Html.AntiForgeryToken()
@@ -132,26 +114,25 @@
       <div class="modal__body">
         @if (!medias.Any())
         {
-          <div class="empty empty--compact empty--boxed"><p class="empty__title">Your library is empty</p><p class="empty__text">Upload a video first.</p><a class="btn btn--secondary btn--sm" href="/portal/videos">Go to video library</a></div>
+          <p class="note">Your library is empty. <a href="/portal/videos">Upload a video</a> first.</p>
         }
         else
         {
-          <div class="pick-grid">
+          <div class="pick pick--tall">
             @foreach (var media in medias)
             {
-              <label class="tile">
+              <label class="opt">
                 <input type="checkbox" name="mediaIds" value="@media.Id" />
-                <span class="thumb tile__thumb"><img src="@(string.IsNullOrWhiteSpace(media.ThumbnailUrl) ? placeholder : media.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /><span class="tile__check" aria-hidden="true"><i class="bi bi-check-lg"></i></span></span>
-                <span class="tile__name truncate">@media.FileName</span>
-                <span class="tile__meta muted">@MediaMeta(media)</span>
+                <span class="thumb"><img src="@(string.IsNullOrWhiteSpace(media.ThumbnailUrl) ? placeholder : media.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
+                <span class="opt__text"><span class="t">@media.FileName</span><span class="sub">@MediaMeta(media)</span></span>
               </label>
             }
           </div>
         }
       </div>
       <div class="modal__foot">
-        <p class="editor__summary muted" id="videoModalCount" aria-live="polite">None selected</p>
-        <button type="button" class="btn btn--secondary" data-modal-close>Cancel</button>
+        <p class="panel__summary" id="videoModalCount" aria-live="polite">None selected</p>
+        <button type="button" class="btn" data-modal-close>Cancel</button>
         <button type="submit" class="btn btn--primary" disabled="@(!medias.Any())"><i class="bi bi-plus-lg" aria-hidden="true"></i>Add to playlist</button>
       </div>
     </form>
@@ -163,7 +144,7 @@
   <div class="modal__panel modal__panel--sm">
     <div class="modal__head">
       <div><h2 class="modal__title" id="renameTitle">Rename playlist</h2></div>
-      <button type="button" class="btn btn--ghost btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+      <button type="button" class="btn btn--ghost btn--sm btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
     </div>
     <form method="post" action="/portal/playlist/update">
       @Html.AntiForgeryToken()
@@ -176,7 +157,7 @@
         </div>
       </div>
       <div class="modal__foot">
-        <button type="button" class="btn btn--secondary" data-modal-close>Cancel</button>
+        <button type="button" class="btn" data-modal-close>Cancel</button>
         <button type="submit" class="btn btn--primary">Save name</button>
       </div>
     </form>
@@ -249,7 +230,7 @@
           body: JSON.stringify({ playlistId: Number(list.dataset.playlistId), updates: updates })
         });
         if (!resp.ok) throw new Error();
-        window.showToast("Playlist order saved.", "success");
+        window.showToast("Order saved.", "success");
       } catch (e) {
         window.showToast("Couldn't save the new order. Reload and try again.", "error");
       }

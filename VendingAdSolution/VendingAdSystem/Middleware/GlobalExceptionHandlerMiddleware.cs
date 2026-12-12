@@ -125,19 +125,18 @@ public sealed class GlobalExceptionHandlerMiddleware
             <head>
                 <meta charset="utf-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1">
-                <title>Something went wrong · VendAD</title>
+                <title>Something went wrong - VendAD</title>
                 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
                 <style>
-                    @font-face { font-family: "Instrument Serif"; src: url("/fonts/instrument-serif-latin-400-normal.woff2") format("woff2"); font-display: swap; }
-                    @font-face { font-family: "Instrument Sans"; src: url("/fonts/instrument-sans-latin-wght-normal.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
                     * { box-sizing: border-box; }
-                    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #f6f4ef; color: #17140f; font: 16px/1.6 "Instrument Sans", system-ui, sans-serif; }
-                    main { width: min(560px, 100%); padding: 40px; background: #fff; border: 1px solid rgba(23, 20, 15, .09); border-radius: 22px; }
-                    h1 { margin: 0 0 12px; font: 400 44px/1 "Instrument Serif", Georgia, serif; letter-spacing: -0.01em; }
-                    p { margin: 0 0 12px; color: #4a453d; }
-                    code { padding: 2px 8px; border-radius: 6px; background: #f2efe8; color: #17140f; font-size: 14px; }
-                    a { display: inline-flex; align-items: center; height: 42px; margin-top: 12px; padding: 0 20px; border-radius: 999px; background: #17140f; color: #fff; font-weight: 600; text-decoration: none; }
-                    a:focus-visible { outline: 2px solid #e0480f; outline-offset: 2px; }
+                    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; background: #f4f5f7; color: #1a1f26; font: 14px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+                    main { width: min(440px, 100%); padding: 20px; background: #fff; border: 1px solid #dfe3e8; border-radius: 8px; }
+                    h1 { margin: 0 0 8px; font-size: 18px; font-weight: 650; }
+                    p { margin: 0 0 10px; color: #5d6673; }
+                    code { padding: 1px 6px; border: 1px solid #dfe3e8; border-radius: 4px; background: #fafbfc; color: #1a1f26; font: 13px Consolas, "Cascadia Mono", monospace; }
+                    a { display: inline-flex; align-items: center; height: 34px; margin-top: 6px; padding: 0 14px; border-radius: 6px; background: #1d5fd1; color: #fff; font-weight: 600; text-decoration: none; }
+                    a:hover { background: #174fb0; }
+                    a:focus-visible { outline: 2px solid #1d5fd1; outline-offset: 2px; }
                 </style>
             </head>
             <body>

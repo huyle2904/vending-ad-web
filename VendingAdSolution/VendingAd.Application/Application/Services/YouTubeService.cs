@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using VendingAdSystem.Domain.Entities;
 using VendingAdSystem.Infrastructure.Repositories.Interfaces;
@@ -9,7 +10,7 @@ public interface IYouTubeService
     Task<(bool Success, string Message)> AddYouTubeLinkAsync(string url, int userId);
     Task<List<Media>> GetUserYouTubeLinksAsync(int userId);
     Task<bool> DeleteYouTubeLinkAsync(int id, int userId);
-    bool TryValidateYouTubeUrl(string url, out string? normalizedUrl);
+    bool TryValidateYouTubeUrl(string url, [NotNullWhen(true)] out string? normalizedUrl);
 }
 
 public class YouTubeService : IYouTubeService
@@ -33,7 +34,7 @@ public class YouTubeService : IYouTubeService
         if (!TryValidateYouTubeUrl(url, out var normalizedUrl))
             return (false, "That isn't a YouTube video link. Use a youtube.com/watch, youtu.be or Shorts link.");
 
-        var videoId = ExtractVideoId(normalizedUrl!);
+        var videoId = ExtractVideoId(normalizedUrl);
         var fileName = $"YouTube - {videoId}";
 
         var existing = await _mediaService.GetUserMediaAsync(userId);
@@ -77,7 +78,7 @@ public class YouTubeService : IYouTubeService
         return true;
     }
 
-    public bool TryValidateYouTubeUrl(string url, out string? normalizedUrl)
+    public bool TryValidateYouTubeUrl(string url, [NotNullWhen(true)] out string? normalizedUrl)
     {
         normalizedUrl = null;
 

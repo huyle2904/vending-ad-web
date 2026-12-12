@@ -1,4 +1,3 @@
-@using VendingAdSystem.Helpers
 @model List<Media>
 @{
     var users = (List<User>)ViewBag.Users;
@@ -12,49 +11,70 @@
 <div class="admin-content-page">
   <header class="page-head">
     <div>
-      <h1 class="page-title">All videos</h1>
+      <h1>All videos</h1>
       <p class="page-sub">@DisplayFormat.Plural(Model.Count, "video")@(filtered ? " match the filters" : " across every account") · @DisplayFormat.FileSize(Model.Sum(v => v.FileSize))</p>
     </div>
   </header>
 
-  <form method="get" action="/admin/videos" class="filterbar" role="search">
-    <label class="field">
-      <span class="field__label">Account</span>
-      <select name="userId" class="select">
-        <option value="">All accounts</option>
-        @foreach (var user in users)
-        {
-          <option value="@user.Id" selected="@(selectedUserId == user.Id)">@user.Username</option>
-        }
-      </select>
-    </label>
-    <label class="field filterbar__grow">
-      <span class="field__label">Search</span>
-      <span class="input-icon"><i class="bi bi-search" aria-hidden="true"></i><input type="search" name="keyword" value="@keyword" class="input" placeholder="Video or playlist name" /></span>
-    </label>
-    <div class="filterbar__actions">
-      <button type="submit" class="btn btn--primary">Apply</button>
-      @if (filtered)
-      {
-        <a href="/admin/videos" class="btn btn--ghost">Clear</a>
-      }
-    </div>
-  </form>
-
   @if (!Model.Any())
   {
     <section class="card">
-      <div class="empty">
-        <div class="empty__icon"><i class="bi bi-film" aria-hidden="true"></i></div>
-        <p class="empty__title">@(filtered ? "No videos match" : "No videos yet")</p>
-        <p class="empty__text">@(filtered ? "Try another account or search term." : "Videos appear here as operators upload them.")</p>
+      <form method="get" action="/admin/videos" class="toolbar" role="search">
+        <label>
+          <span class="sr-only">Account</span>
+          <select name="userId" class="select">
+            <option value="">All accounts</option>
+            @foreach (var user in users)
+            {
+              <option value="@user.Id" selected="@(selectedUserId == user.Id)">@user.Username</option>
+            }
+          </select>
+        </label>
+        <label class="search">
+          <span class="sr-only">Search</span>
+          <i class="bi bi-search" aria-hidden="true"></i><input type="search" name="keyword" value="@keyword" class="input" placeholder="Video or playlist name" />
+        </label>
+        <div class="toolbar__actions">
+          <button type="submit" class="btn">Apply</button>
+          @if (filtered)
+          {
+            <a href="/admin/videos" class="btn btn--ghost">Clear</a>
+          }
+        </div>
+      </form>
+      <div class="empty-state">
+        <p class="empty-state__title">@(filtered ? "No videos match" : "No videos yet")</p>
+        <p>@(filtered ? "Try another account or search term." : "Videos appear here as operators upload them.")</p>
       </div>
     </section>
   }
   else
   {
-    <section class="card table-card">
-      <table class="table admin-media-table">
+    <section class="card">
+      <form method="get" action="/admin/videos" class="toolbar" role="search">
+        <label>
+          <span class="sr-only">Account</span>
+          <select name="userId" class="select">
+            <option value="">All accounts</option>
+            @foreach (var user in users)
+            {
+              <option value="@user.Id" selected="@(selectedUserId == user.Id)">@user.Username</option>
+            }
+          </select>
+        </label>
+        <label class="search">
+          <span class="sr-only">Search</span>
+          <i class="bi bi-search" aria-hidden="true"></i><input type="search" name="keyword" value="@keyword" class="input" placeholder="Video or playlist name" />
+        </label>
+        <div class="toolbar__actions">
+          <button type="submit" class="btn">Apply</button>
+          @if (filtered)
+          {
+            <a href="/admin/videos" class="btn btn--ghost">Clear</a>
+          }
+        </div>
+      </form>
+      <table class="table table--stack">
         <thead>
           <tr>
             <th scope="col">Video</th>
@@ -71,37 +91,37 @@
             var playlistNames = video.PlaylistItems.Select(i => i.Playlist).Where(p => p != null).DistinctBy(p => p.Id).OrderBy(p => p.Name).Select(p => p.Name).ToList();
             var isYouTube = video.MediaType == MediaType.YouTube;
             <tr>
-              <td data-label="Video">
-                <span class="media-cell">
-                  <span class="thumb thumb--sm"><img src="@(string.IsNullOrWhiteSpace(video.ThumbnailUrl) ? placeholder : video.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
-                  <span class="media-cell__text"><span class="truncate">@video.FileName</span><span class="muted">@(isYouTube ? "YouTube link" : DisplayFormat.Duration(video.DurationSeconds))</span></span>
+              <td data-label="Video" class="cell-title">
+                <span class="content">
+                  <span class="thumb"><img src="@(string.IsNullOrWhiteSpace(video.ThumbnailUrl) ? placeholder : video.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
+                  <span class="cell-stack"><span class="truncate">@video.FileName</span><span class="sub">@(isYouTube ? "YouTube link" : DisplayFormat.Duration(video.DurationSeconds))</span></span>
                 </span>
               </td>
-              <td data-label="Account" class="ink-2">@(video.User?.Username ?? "Unknown")</td>
+              <td data-label="Account">@(video.User?.Username ?? "Unknown")</td>
               <td data-label="Playlists">
                 @if (playlistNames.Any())
                 {
-                  <ul class="chips chips--tight">
+                  <div class="tags">
                     @foreach (var name in playlistNames.Take(2))
                     {
-                      <li class="chip">@name</li>
+                      <span class="tag">@name</span>
                     }
                     @if (playlistNames.Count > 2)
                     {
-                      <li class="chip chip--muted" title="@string.Join(", ", playlistNames.Skip(2))">+@(playlistNames.Count - 2)</li>
+                      <span class="tag" title="@string.Join(", ", playlistNames.Skip(2))">+@(playlistNames.Count - 2)</span>
                     }
-                  </ul>
+                  </div>
                 }
                 else
                 {
-                  <span class="muted">None</span>
+                  <span class="sub">None</span>
                 }
               </td>
               <td data-label="Size" class="nowrap">@(isYouTube ? "Streamed" : DisplayFormat.FileSize(video.FileSize))</td>
-              <td data-label="Uploaded" class="muted nowrap">@DisplayFormat.DateAndTime(video.UploadedAt)</td>
+              <td data-label="Uploaded" class="nowrap">@DisplayFormat.DateAndTime(video.UploadedAt)</td>
               <td class="cell-actions">
                 <div class="row-actions">
-                  <a class="btn btn--secondary btn--sm" href="@video.FileUrl" target="_blank" rel="noopener noreferrer">Open</a>
+                  <a class="btn btn--sm" href="@video.FileUrl" target="_blank" rel="noopener noreferrer">Open</a>
                   <form method="post" action="/admin/videos/delete">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="videoId" value="@video.Id" />

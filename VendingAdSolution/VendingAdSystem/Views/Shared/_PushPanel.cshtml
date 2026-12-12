@@ -1,0 +1,148 @@
+@model PushPanelModel
+@{
+    const string placeholder = "/images/video-placeholder.svg";
+    var groups = Model.Devices.GroupBy(d => d.Group).OrderBy(g => g.Key == "No location").ThenBy(g => g.Key).ToList();
+    var onlineCount = Model.Devices.Count(d => d.IsOnline);
+    var data = new
+    {
+        devices = Model.Devices.Select(d => new { id = d.Id, code = d.Code, online = d.IsOnline, busy = d.Busy.Select(b => new { name = b.Name, sd = b.StartDate, ed = b.EndDate, st = b.StartTime, et = b.EndTime }) }),
+        draft = Model.DraftJson
+    };
+    string MediaMeta(Media m) => m.MediaType == MediaType.YouTube ? "YouTube" : $"{DisplayFormat.Duration(m.DurationSeconds)} · {DisplayFormat.FileSize(m.FileSize)}";
+}
+<div class="panel" id="pushPanel" hidden role="dialog" aria-modal="true" aria-labelledby="pushTitle">
+  <div class="panel__scrim" data-modal-close></div>
+  <form class="panel__sheet" method="post" action="/portal/schedules/create" id="scheduleCreateForm" novalidate>
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="actionType" id="scheduleActionType" value="immediate" />
+    <input type="hidden" name="sourceTab" id="scheduleSourceTab" value="media" />
+    <input type="hidden" name="selectedSourcePlaylistId" id="selectedSourcePlaylistId" />
+    <input type="hidden" name="PlaylistId" id="pushPlaylistId" />
+    <input type="hidden" name="returnTo" value="@Model.ReturnTo" />
+
+    <header class="panel__head">
+      <h2 class="panel__title" id="pushTitle">Push content</h2>
+      <button type="button" class="btn btn--ghost btn--sm btn--icon" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    </header>
+
+    <div class="panel__body">
+      <section class="step" aria-labelledby="pushStepDevices">
+        <h3 class="step__title" id="pushStepDevices"><span class="step__num">1</span>Devices <span class="sub" data-push-count>(0)</span>
+          <button type="button" class="btn btn--ghost btn--sm" data-push-clear>Clear</button>
+        </h3>
+        @if (!Model.Devices.Any())
+        {
+          <p class="note">No devices yet. <a href="/portal/devices">Pair a device</a> first.</p>
+        }
+        else
+        {
+          <div class="chips" data-push-chips aria-live="polite"></div>
+          <div class="quick">
+            <span class="quick__label">Add:</span>
+            <button type="button" class="btn btn--sm" data-push-add="@string.Join(",", Model.Devices.Where(d => d.IsOnline).Select(d => d.Id))">All online (@onlineCount)</button>
+            @foreach (var group in groups)
+            {
+              <button type="button" class="btn btn--sm" data-push-add="@string.Join(",", group.Select(d => d.Id))">@group.Key (@group.Count())</button>
+            }
+          </div>
+          <div data-push-offline></div>
+          <div data-push-conflicts></div>
+          <details class="push-list" data-push-list>
+            <summary>Pick devices one by one</summary>
+            <div class="pick">
+              @foreach (var d in Model.Devices)
+              {
+                <label class="opt @(d.IsOnline ? "" : "is-off")">
+                  <input type="checkbox" name="DeviceIds" value="@d.Id" />
+                  <span class="opt__text"><span class="code">@d.Code</span><span class="sub truncate">@(string.IsNullOrWhiteSpace(d.Location) ? "No location" : d.Location)</span></span>
+                  <span class="opt__side status @(d.IsOnline ? "status--ok" : "status--bad")">@(d.IsOnline ? "Online" : "Offline")</span>
+                </label>
+              }
+            </div>
+          </details>
+        }
+        <p class="field__error" data-error-for="devices" hidden>Pick at least one device.</p>
+      </section>
+
+      <section class="step" aria-labelledby="pushStepContent">
+        <h3 class="step__title" id="pushStepContent"><span class="step__num">2</span>Content</h3>
+        <div class="seg" role="group" aria-label="Content type">
+          <button type="button" class="seg__item" data-push-kind="media" aria-pressed="true" id="mediaTabBtn">Videos</button>
+          <button type="button" class="seg__item" data-push-kind="playlist" aria-pressed="false" id="playlistTabBtn">Playlists</button>
+        </div>
+        <div class="pick pick--tall" id="mediaSourcePanel">
+          @if (!Model.Medias.Any())
+          {
+            <p class="note">Your library is empty. <a href="/portal/videos">Upload a video</a> first.</p>
+          }
+          @foreach (var m in Model.Medias)
+          {
+            <label class="opt">
+              <input type="checkbox" name="MediaIds" value="@m.Id" data-name="@m.FileName" />
+              <span class="thumb"><img src="@(string.IsNullOrWhiteSpace(m.ThumbnailUrl) ? placeholder : m.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
+              <span class="opt__text"><span class="t">@m.FileName</span><span class="sub">@MediaMeta(m)</span></span>
+            </label>
+          }
+        </div>
+        <div class="pick pick--tall" id="playlistSourcePanel" hidden>
+          @if (!Model.Playlists.Any())
+          {
+            <p class="note">No playlists yet. <a href="/portal/playlist">Create a playlist</a> first.</p>
+          }
+          @foreach (var p in Model.Playlists)
+          {
+            var items = p.Items.OrderBy(i => i.OrderIndex).ToList();
+            var thumb = items.Select(i => i.Media?.ThumbnailUrl).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
+            var seconds = items.Sum(i => i.Media?.DurationSeconds ?? 0);
+            <label class="opt">
+              <input type="radio" name="playlistChoice" value="@p.Id" data-name="@p.Name" data-count="@items.Count" />
+              @if (thumb != null)
+              {
+                <span class="thumb"><img src="@thumb" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
+              }
+              else
+              {
+                <span class="thumb thumb--empty"><i class="bi bi-list-ul" aria-hidden="true"></i></span>
+              }
+              <span class="opt__text"><span class="t">@p.Name</span><span class="sub">@DisplayFormat.Plural(items.Count, "video")@(seconds > 0 ? " · " + DisplayFormat.Duration(seconds) + " loop" : "")</span></span>
+            </label>
+          }
+        </div>
+        <p class="field__error" data-error-for="content" hidden>Pick at least one video, or a playlist with videos.</p>
+      </section>
+
+      <section class="step" aria-labelledby="pushStepWhen">
+        <h3 class="step__title" id="pushStepWhen"><span class="step__num">3</span>When</h3>
+        <div class="when" role="radiogroup" aria-labelledby="pushStepWhen">
+          <label class="opt">
+            <input type="radio" name="when" value="now" checked />
+            <span class="opt__text"><span class="t">Play now</span><span class="sub">Starts within a minute and plays until 23:59 today.</span></span>
+          </label>
+          <div class="opt" data-push-when-schedule>
+            <input type="radio" name="when" value="schedule" id="pushWhenSchedule" />
+            <div class="opt__text">
+              <label class="t" for="pushWhenSchedule">Schedule</label>
+              <span class="sub">Plays every day inside the time window, between the two dates.</span>
+              <div class="fields" data-push-fields>
+                <label class="fields__wide">Name <input class="input" id="scheduleName" name="Name" maxlength="200" placeholder="Named after the content if left empty" /></label>
+                <label>From <input class="input" type="date" name="StartDate" id="startDate" /></label>
+                <label>To <input class="input" type="date" name="EndDate" id="endDate" /></label>
+                <label>Daily start <input class="input" type="time" name="StartTime" id="startTime" /></label>
+                <label>Daily end <input class="input" type="time" name="EndTime" id="endTime" /></label>
+              </div>
+              <p class="field__error" data-error-for="window" hidden></p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="panel__foot">
+      <p class="panel__summary" id="editorSummary" aria-live="polite">Pick at least one device.</p>
+      <button type="button" class="btn" data-modal-close>Cancel</button>
+      <button type="submit" class="btn btn--primary" id="scheduleSubmitBtn" disabled><i class="bi bi-play-fill" aria-hidden="true"></i><span>Play now</span></button>
+    </footer>
+  </form>
+</div>
+<script type="application/json" id="pushData">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(data))</script>
+<script src="~/js/push-panel.js" asp-append-version="true" defer></script>

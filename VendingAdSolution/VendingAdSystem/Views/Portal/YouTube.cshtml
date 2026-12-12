@@ -1,88 +1,77 @@
-@using VendingAdSystem.Helpers
 @model List<Media>
 @{
     ViewData["Title"] = "YouTube";
     const string placeholder = "/images/video-placeholder.svg";
 }
 
-<div class="youtube-page">
-  <header class="page-head">
-    <div>
-      <h1 class="page-title">YouTube</h1>
-      <p class="page-sub">Link a YouTube video and use it in playlists and schedules like an upload. Players stream it from YouTube.</p>
-    </div>
-  </header>
+<header class="page-head">
+  <div>
+    <h1>YouTube</h1>
+    <p class="page-sub">YouTube videos work like uploads in playlists and schedules. Devices stream them from YouTube.</p>
+  </div>
+</header>
 
-  <form method="post" action="/portal/youtube/add" class="create-bar create-bar--youtube">
+<section class="card">
+  <form method="post" action="/portal/youtube/add" class="card__body add-link">
     @Html.AntiForgeryToken()
-    <span class="create-bar__icon" aria-hidden="true"><i class="bi bi-youtube"></i></span>
-    <label class="create-bar__field">
-      <span class="field__label">YouTube link</span>
+    <div class="field add-link__field">
+      <label class="field__label" for="youtubeUrl">YouTube link</label>
       <input type="url" id="youtubeUrl" name="youtubeUrl" class="input" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off" required aria-describedby="youtubeHint" />
-      <span class="field__hint" id="youtubeHint">Works with youtube.com/watch, youtu.be and Shorts links. We fetch the thumbnail for you.</span>
-    </label>
+      <span class="field__hint" id="youtubeHint">youtube.com/watch, youtu.be and Shorts links work. The thumbnail is fetched for you.</span>
+    </div>
     <button type="submit" class="btn btn--primary"><i class="bi bi-plus-lg" aria-hidden="true"></i>Add link</button>
   </form>
+</section>
 
-  <section class="library" aria-labelledby="youtubeListTitle">
-    <div class="toolbar library__toolbar">
-      <h2 class="section-title" id="youtubeListTitle">Linked videos <span class="muted">@Model.Count</span></h2>
+<section class="card" aria-labelledby="youtubeListTitle">
+  <header class="card__head"><h2 class="card__title" id="youtubeListTitle">Linked videos</h2><span class="sub">@Model.Count</span></header>
+  @if (!Model.Any())
+  {
+    <div class="empty-state">
+      <p class="empty-state__title">No YouTube links yet</p>
+      <p>Paste a link above. Brand films you already publish on YouTube are a quick way to fill a playlist.</p>
     </div>
-
-    @if (!Model.Any())
-    {
-      <div class="card">
-        <div class="empty">
-          <div class="empty__icon"><i class="bi bi-youtube" aria-hidden="true"></i></div>
-          <p class="empty__title">No YouTube links yet</p>
-          <p class="empty__text">Paste a link above. Brand films and product demos you already publish on YouTube are a quick way to fill a playlist.</p>
-        </div>
-      </div>
-    }
-    else
-    {
-      <ul class="media-grid">
+  }
+  else
+  {
+    <table class="table table--stack">
+      <thead><tr><th>Video</th><th>Link</th><th>Added</th><th class="right">Actions</th></tr></thead>
+      <tbody>
         @foreach (var video in Model)
         {
-          <li class="media-card video-list-row">
-            <a class="thumb media-card__thumb" href="@video.FileUrl" target="_blank" rel="noopener noreferrer" aria-label="Watch @video.FileName on YouTube">
-              <img src="@(string.IsNullOrWhiteSpace(video.ThumbnailUrl) ? placeholder : video.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" />
-              <span class="media-card__play" aria-hidden="true"><i class="bi bi-play-fill"></i></span>
-              <span class="media-card__tag"><i class="bi bi-youtube" aria-hidden="true"></i>YouTube</span>
-            </a>
-            <div class="media-card__body">
-              <p class="media-card__name truncate">@video.FileName</p>
-              <p class="media-card__meta muted truncate" title="@video.FileUrl">@video.FileUrl</p>
-              <p class="media-card__use muted">Added @DisplayFormat.Date(video.UploadedAt)</p>
-            </div>
-            <div class="media-card__menu menu-wrap">
-              <button type="button" class="btn btn--ghost btn--sm btn--icon" data-menu-toggle aria-expanded="false" aria-controls="ytMenu-@video.Id" aria-label="More actions for @video.FileName"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
-              <div class="menu" id="ytMenu-@video.Id">
-                <a class="menu__item" href="@video.FileUrl" target="_blank" rel="noopener noreferrer"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>Open on YouTube</a>
-                <button type="button" class="menu__item" data-copy="@video.FileUrl"><i class="bi bi-link-45deg" aria-hidden="true"></i>Copy link</button>
-                <div class="menu__sep"></div>
+          <tr class="video-list-row">
+            <td data-label="Video" class="cell-title">
+              <div class="content">
+                <a class="thumb" href="@video.FileUrl" target="_blank" rel="noopener noreferrer" aria-label="Watch @video.FileName on YouTube"><img src="@(string.IsNullOrWhiteSpace(video.ThumbnailUrl) ? placeholder : video.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></a>
+                <div><span class="t" title="@video.FileName">@video.FileName</span><span class="sub">YouTube</span></div>
+              </div>
+            </td>
+            <td data-label="Link"><a class="link-cell truncate" href="@video.FileUrl" target="_blank" rel="noopener noreferrer" title="@video.FileUrl">@video.FileUrl</a></td>
+            <td data-label="Added" class="nowrap">@DisplayFormat.Date(video.UploadedAt)</td>
+            <td class="cell-actions">
+              <div class="row-actions">
+                <button type="button" class="btn btn--sm" data-copy="@video.FileUrl"><i class="bi bi-link-45deg" aria-hidden="true"></i>Copy link</button>
                 <form method="post" action="/portal/youtube/delete">
                   @Html.AntiForgeryToken()
                   <input type="hidden" name="mediaId" value="@video.Id" />
-                  <button class="menu__item menu__item--danger" type="submit" data-confirm="Remove this YouTube link?" data-confirm-detail="@video.FileName leaves your library. Playlists or schedules that use it must not need it anymore." data-confirm-action="Remove link"><i class="bi bi-trash3" aria-hidden="true"></i>Remove</button>
+                  <button class="btn btn--sm btn--danger" type="submit" data-confirm="Remove this YouTube link?" data-confirm-detail="@video.FileName leaves your library. Remove it from playlists and schedules first." data-confirm-action="Remove link"><i class="bi bi-trash3" aria-hidden="true"></i>Remove</button>
                 </form>
               </div>
-            </div>
-          </li>
+            </td>
+          </tr>
         }
-      </ul>
-    }
-  </section>
-</div>
+      </tbody>
+    </table>
+  }
+</section>
 
 @section Scripts {
 <script>
   document.addEventListener("click", function (e) {
     var copy = e.target.closest("[data-copy]");
     if (!copy) return;
-    VendAD.closeMenus();
     navigator.clipboard.writeText(copy.dataset.copy)
-      .then(function () { window.showToast("Link copied to the clipboard.", "success"); })
+      .then(function () { window.showToast("Link copied.", "success"); })
       .catch(function () { window.showToast("Couldn't copy. Select the link and copy it by hand.", "error"); });
   });
 </script>

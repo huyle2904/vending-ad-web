@@ -212,16 +212,62 @@ public class PortalController : Controller
                     CurrentPlaylist = current?.Name ?? string.Empty,
                     UpcomingPlaylist = next?.Name ?? string.Empty,
                     ContentCount = current?.Items.Count ?? 0,
-                    LastActiveText = LastSeenText(device)
+                    LastActiveText = LastSeenText(device),
+                    IsLocal = string.Equals(device.PlaybackMode, "Local", StringComparison.OrdinalIgnoreCase),
+                    LocalFileName = device.LocalFileName,
+                    LastSeenUtc = device.LastSeen,
+                    CurrentTimeText = current == null ? string.Empty : TimeRangeText(current),
+                    CurrentThumbnailUrl = current == null ? null : ScheduleThumbnailUrl(current),
+                    UpcomingStartText = next == null ? string.Empty : VendingAdSystem.Helpers.DisplayFormat.NextStart(next, now)
                 };
             })
-            .OrderByDescending(d => d.IsOnline)
-            .ThenBy(d => d.DeviceCode)
-            .Take(3)
-            .ToList()
+            .OrderBy(d => d.DeviceCode)
+            .ToList(),
+            PlayingNow = currentSchedules.Select(s => new ScheduleRowViewModel
+            {
+                Id = s.Id,
+                Name = s.Name,
+                TimeText = TimeRangeText(s),
+                WhenText = $"Until {VendingAdSystem.Helpers.DisplayFormat.Time(s.EndTime)}",
+                DeviceCount = s.Devices.Count,
+                VideoCount = s.Items.Count,
+                ThumbnailUrl = ScheduleThumbnailUrl(s)
+            }).ToList(),
+            UpNext = upcomingSchedules.Take(5).Select(s => new ScheduleRowViewModel
+            {
+                Id = s.Id,
+                Name = s.Name,
+                TimeText = TimeRangeText(s),
+                WhenText = VendingAdSystem.Helpers.DisplayFormat.NextStart(s, now),
+                DeviceCount = s.Devices.Count,
+                VideoCount = s.Items.Count,
+                ThumbnailUrl = ScheduleThumbnailUrl(s)
+            }).ToList(),
+            Activity = RecentActivity(devices, schedules, medias, playlists),
+            UtcNow = now
         };
 
         return View(vm);
+    }
+
+    // The latest changes to this operator's fleet and content, newest first.
+    private static List<ActivityViewModel> RecentActivity(List<Device> devices, List<PlaybackSchedule> schedules, List<Media> medias, List<Playlist> playlists)
+    {
+        var events = new List<ActivityViewModel>();
+        events.AddRange(medias.Select(m => new ActivityViewModel { UtcTime = m.UploadedAt, Icon = m.MediaType == MediaType.YouTube ? "bi-youtube" : "bi-upload", Text = (m.MediaType == MediaType.YouTube ? "Linked " : "Uploaded ") + m.FileName, Href = m.MediaType == MediaType.YouTube ? "/portal/youtube" : "/portal/videos" }));
+        const string playNowPrefix = "Play now: ";
+        events.AddRange(schedules.Select(s => new ActivityViewModel
+        {
+            UtcTime = s.CreatedAt,
+            Icon = s.IsImmediate ? "bi-play-fill" : "bi-calendar3",
+            Text = (s.IsImmediate ? "Played " : "Scheduled ")
+                + (s.IsImmediate && s.Name.StartsWith(playNowPrefix, StringComparison.Ordinal) ? s.Name[playNowPrefix.Length..] : s.Name)
+                + " on " + VendingAdSystem.Helpers.DisplayFormat.Plural(s.Devices.Count, "device"),
+            Href = "/portal/schedules"
+        }));
+        events.AddRange(playlists.Select(p => new ActivityViewModel { UtcTime = p.CreatedAt, Icon = "bi-list-ul", Text = "Created playlist " + p.Name, Href = "/portal/playlist" }));
+        events.AddRange(devices.Where(d => d.ClaimedAt.HasValue).Select(d => new ActivityViewModel { UtcTime = d.ClaimedAt!.Value, Icon = "bi-display", Text = "Paired " + d.DeviceCode, Href = "/portal/devices" }));
+        return events.OrderByDescending(e => e.UtcTime).Take(8).ToList();
     }
 
     [HttpGet("/portal/videos")]
@@ -311,6 +357,7 @@ public class PortalController : Controller
         ViewBag.UpcomingScheduleByDevice = upcomingByDevice;
         ViewBag.Playlists = playlists;
         ViewBag.Medias = medias;
+        ViewBag.Schedules = schedules;
         ViewBag.UtcNow = now;
         ViewBag.DeviceQuery = q ?? string.Empty;
         ViewBag.DeviceStatus = statusKey is "online" or "offline" ? statusKey : string.Empty;
@@ -507,7 +554,7 @@ public class PortalController : Controller
     }
 
     [HttpPost("/portal/schedules/create")]
-    public async Task<IActionResult> CreateSchedule([FromForm] PlaybackScheduleRequest request, [FromForm] string actionType, [FromForm] string? sourceTab, [FromForm] int? selectedSourcePlaylistId)
+    public async Task<IActionResult> CreateSchedule([FromForm] PlaybackScheduleRequest request, [FromForm] string actionType, [FromForm] string? sourceTab, [FromForm] int? selectedSourcePlaylistId, [FromForm] string? returnTo)
     {
         var userId = _currentSession.UserId;
         if (userId == null || userId <= 0)
@@ -534,7 +581,10 @@ public class PortalController : Controller
             });
         }
         TempData[result.Success ? "Success" : "Error"] = result.Message;
-        return RedirectToAction("Schedules");
+        // The Devices page pushes content too; send the operator back where they started.
+        return string.Equals(returnTo, "devices", StringComparison.Ordinal)
+            ? RedirectToAction("Devices")
+            : RedirectToAction("Schedules");
     }
 
     [HttpPost("/portal/schedules/toggle")]

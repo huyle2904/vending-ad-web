@@ -1,127 +1,182 @@
-@using VendingAdSystem.Application.DTOs
 @model DashboardViewModel
 @{
     ViewData["Title"] = "Overview";
-    int Kpi(string key) => int.TryParse(Model.Kpis.FirstOrDefault(k => k.Key == key)?.Value, out var v) ? v : 0;
-    var total = Kpi("total");
-    var online = Kpi("online");
-    var offline = Kpi("offline");
-    var playing = Kpi("playing");
-    var upcoming = Kpi("upcoming");
-    var videos = Kpi("videos");
-    var onlinePct = total == 0 ? 0 : (int)Math.Round(online * 100.0 / total);
-    var nowPlaying = Model.NowPlaying is { IsEmpty: false } ? Model.NowPlaying : null;
-    var upNext = Model.Upcoming is { IsEmpty: false } ? Model.Upcoming : null;
     const string placeholder = "/images/video-placeholder.svg";
-    var localHour = VendingAdSystem.Helpers.VietnamTimeFormatter.ToVietnamTime(DateTime.UtcNow).Hour;
-    var greeting = localHour < 5 ? "Good evening" : localHour < 12 ? "Good morning" : localHour < 18 ? "Good afternoon" : "Good evening";
+    var utcNow = Model.UtcNow == default ? DateTime.UtcNow : Model.UtcNow;
+    var localNow = VietnamTimeFormatter.ToVietnamTime(utcNow);
+    var devices = Model.Devices
+        .Select(d => new { Device = d, State = DisplayFormat.DeviceStatus(d.IsOnline, d.IsLocal, !string.IsNullOrEmpty(d.CurrentPlaylist)) })
+        .ToList();
+    var total = devices.Count;
+    var online = devices.Count(d => d.Device.IsOnline);
+    var offline = total - online;
+    var local = devices.Count(d => d.State.Key == "local");
+    var attention = devices
+        .Where(d => d.State.Key is "offline" or "idle")
+        .OrderBy(d => d.State.Rank)
+        .ThenBy(d => d.Device.LastSeenUtc ?? DateTime.MinValue)
+        .ToList();
+    int Kpi(string key) => int.TryParse(Model.Kpis.FirstOrDefault(k => k.Key == key)?.Value, out var v) ? v : 0;
 }
 
-<div class="dashboard-page dash-b">
-  <header class="hero-head">
+<div class="dashboard-page">
+  <header class="page-head">
     <div>
-      <p class="eyebrow">@Model.DateFilterLabel</p>
-      <h1 class="display">@greeting.</h1>
-      <p class="lede">
-        @if (total == 0)
-        {
-          <text>Pair your first screen to start scheduling ads.</text>
-        }
-        else
-        {
-          <text>@online of @VendingAdSystem.Helpers.DisplayFormat.Plural(total, "screen") online, @VendingAdSystem.Helpers.DisplayFormat.Plural(playing, "campaign") on air right now.</text>
-        }
-      </p>
+      <h1>Overview</h1>
+      <p class="page-sub">@localNow.ToString("dddd, MMMM d · HH:mm", System.Globalization.CultureInfo.GetCultureInfo("en-US")) (Vietnam time)</p>
     </div>
-    <div class="hero-head__actions">
-      <a class="btn btn--secondary" href="/portal/videos"><i class="bi bi-arrow-up-circle" aria-hidden="true"></i>Upload video</a>
-      <a class="btn btn--primary" href="/portal/schedules"><i class="bi bi-plus-lg" aria-hidden="true"></i>New schedule</a>
+    <div class="page-head__actions">
+      <a class="btn" href="/portal/videos"><i class="bi bi-upload" aria-hidden="true"></i>Upload video</a>
+      @if (total > 0)
+      {
+        <a class="btn btn--primary" href="/portal/devices#push"><i class="bi bi-play-fill" aria-hidden="true"></i>Push content</a>
+      }
     </div>
   </header>
 
-  <section class="feature" aria-labelledby="onAirTitle">
-    @if (nowPlaying == null)
-    {
-      <div class="feature__media feature__media--empty"><i class="bi bi-broadcast" aria-hidden="true"></i></div>
-      <div class="feature__body">
-        <span class="badge">Nothing on air</span>
-        <h2 class="feature__title" id="onAirTitle">No campaign is playing right now.</h2>
-        <p class="ink-2">Schedule videos or a playlist on your devices and they will show up here while they play.</p>
-        <a class="btn btn--primary feature__cta" href="/portal/schedules">Create a schedule</a>
+  @if (total == 0)
+  {
+    <section class="card">
+      <div class="empty-state">
+        <p class="empty-state__title">No devices yet</p>
+        <p>Pair a device with the 6-digit code its player shows, then upload a video and push it.</p>
+        <div class="empty-state__actions">
+          <a class="btn btn--primary" href="/portal/devices"><i class="bi bi-plus-lg" aria-hidden="true"></i>Add device</a>
+          <a class="btn" href="/portal/videos"><i class="bi bi-upload" aria-hidden="true"></i>Upload video</a>
+        </div>
       </div>
-    }
-    else
-    {
-      <a class="feature__media" href="/portal/schedules" aria-label="Open schedules for @nowPlaying.Name">
-        <img src="@(string.IsNullOrWhiteSpace(nowPlaying.ThumbnailUrl) ? placeholder : nowPlaying.ThumbnailUrl)" alt="" onerror="this.onerror=null;this.src='@placeholder';" />
-      </a>
-      <div class="feature__body">
-        <span class="badge badge--live"><span class="dot pulse" aria-hidden="true"></span>On air</span>
-        <h2 class="feature__title" id="onAirTitle">@nowPlaying.Name</h2>
-        <dl class="facts">
-          <div><dt>Runs</dt><dd>@nowPlaying.DateText</dd></div>
-          <div><dt>Daily</dt><dd>@nowPlaying.TimeText</dd></div>
-          <div><dt>Screen</dt><dd>@nowPlaying.DeviceCode</dd></div>
-          <div><dt>Videos</dt><dd>@nowPlaying.VideoCount</dd></div>
-        </dl>
-        <a class="link-arrow" href="/portal/schedules">All schedules <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
-      </div>
-    }
-  </section>
-
-  <section class="figures" aria-label="Fleet at a glance">
-    <div class="figure"><span class="figure__num">@total</span><span class="figure__label">Devices</span></div>
-    <div class="figure"><span class="figure__num">@online</span><span class="figure__label"><span class="dot dot--ok" aria-hidden="true"></span>Online</span></div>
-    <div class="figure"><span class="figure__num">@offline</span><span class="figure__label"><span class="dot dot--bad" aria-hidden="true"></span>Offline</span></div>
-    <div class="figure"><span class="figure__num">@playing</span><span class="figure__label">On air</span></div>
-    <div class="figure"><span class="figure__num">@upcoming</span><span class="figure__label">Up next</span></div>
-    <div class="figure"><span class="figure__num">@videos</span><span class="figure__label">Videos</span></div>
-  </section>
-
-  <div class="dash-b__grid">
-    <section class="panel" aria-labelledby="upNextTitle">
-      <header class="panel__head"><h2 class="panel__title" id="upNextTitle">Up next</h2><a class="link-arrow" href="/portal/schedules">Schedules <i class="bi bi-arrow-right" aria-hidden="true"></i></a></header>
-      @if (upNext == null)
-      {
-        <div class="empty"><div class="empty__icon"><i class="bi bi-calendar-event" aria-hidden="true"></i></div><p class="empty__title">Nothing queued</p><p class="empty__text">Upcoming schedules appear here before they start.</p></div>
-      }
-      else
-      {
-        <a class="next" href="/portal/schedules">
-          <span class="thumb next__thumb"><img src="@(string.IsNullOrWhiteSpace(upNext.ThumbnailUrl) ? placeholder : upNext.ThumbnailUrl)" alt="" onerror="this.onerror=null;this.src='@placeholder';" /></span>
-          <span class="next__body">
-            <strong class="next__title">@upNext.Name</strong>
-            <span class="ink-2">@upNext.TimeText daily</span>
-            <span class="muted">@upNext.DateText · @upNext.DeviceCode · @VendingAdSystem.Helpers.DisplayFormat.Plural(upNext.VideoCount, "video")</span>
-          </span>
-        </a>
-        @if (upcoming > 1)
-        {
-          <p class="next__more muted">Then @(upcoming - 1) more @(upcoming == 2 ? "schedule" : "schedules") waiting to start. <a class="link-arrow" href="/portal/schedules">See the line-up <i class="bi bi-arrow-right" aria-hidden="true"></i></a></p>
-        }
-      }
     </section>
+  }
+  else
+  {
+    <nav class="tabs" aria-label="Fleet health">
+      <a class="tab" href="/portal/devices"><span class="tab__n">@total</span><span class="tab__l">Devices</span></a>
+      <a class="tab" href="/portal/devices#online"><span class="tab__dot dot-ok" aria-hidden="true"></span><span class="tab__n">@online</span><span class="tab__l">Online</span></a>
+      <a class="tab" href="/portal/devices#offline"><span class="tab__dot dot-bad" aria-hidden="true"></span><span class="tab__n">@offline</span><span class="tab__l">Offline</span></a>
+      <a class="tab" href="/portal/devices#attention"><span class="tab__dot dot-warn" aria-hidden="true"></span><span class="tab__n">@attention.Count</span><span class="tab__l">Need attention</span></a>
+      <a class="tab" href="/portal/devices#local"><span class="tab__dot dot-warn" aria-hidden="true"></span><span class="tab__n">@local</span><span class="tab__l">Local file</span></a>
+      <a class="tab" href="/portal/schedules"><span class="tab__dot dot-ok" aria-hidden="true"></span><span class="tab__n">@Kpi("playing")</span><span class="tab__l">Schedules on air</span></a>
+    </nav>
+  }
 
-    <section class="panel" aria-labelledby="fleetTitle">
-      <header class="panel__head"><h2 class="panel__title" id="fleetTitle">Your screens</h2><a class="link-arrow" href="/portal/devices">All @total devices <i class="bi bi-arrow-right" aria-hidden="true"></i></a></header>
-      @if (!Model.Devices.Any())
-      {
-        <div class="empty"><div class="empty__icon"><i class="bi bi-display" aria-hidden="true"></i></div><p class="empty__title">No devices yet</p><p class="empty__text">Pair a player with the 6-digit code it shows on screen.</p><a class="btn btn--primary" href="/portal/devices">Add a device</a></div>
-      }
-      else
-      {
-        <ul class="screens">
-          @foreach (var d in Model.Devices)
+  @if (total > 0)
+  {
+    <div class="dash-grid">
+      <div class="dash-main">
+        <section class="card" aria-labelledby="attentionTitle">
+          <header class="card__head">
+            <h2 class="card__title" id="attentionTitle">Needs attention</h2>
+            <span class="sub">@attention.Count</span>
+            <div class="card__head-actions"><a class="link-arrow" href="/portal/devices#attention">All devices <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>
+          </header>
+          @if (!attention.Any())
           {
-            <li class="screens__row">
-              <span class="dot @(d.IsOnline ? "dot--ok" : "dot--bad")" aria-hidden="true"></span>
-              <span class="screens__id"><strong>@d.DeviceCode</strong><span class="muted truncate">@(string.IsNullOrEmpty(d.Location) ? "No location set" : d.Location)</span></span>
-              <span class="screens__now truncate">@(string.IsNullOrEmpty(d.CurrentPlaylist) ? "Nothing playing" : d.CurrentPlaylist)</span>
-              <span class="badge @(d.IsOnline ? "badge--ok" : "badge--bad")">@(d.IsOnline ? "Online" : "Offline")</span>
-            </li>
+            <p class="empty-inline"><i class="bi bi-check-circle-fill ok-icon" aria-hidden="true"></i> Nothing needs attention. Every device is online and playing.</p>
           }
-        </ul>
-      }
-    </section>
-  </div>
+          else
+          {
+            <table class="table table--stack">
+              <thead><tr><th>Status</th><th>Device</th><th>Problem</th><th class="right">Action</th></tr></thead>
+              <tbody>
+                @foreach (var item in attention.Take(8))
+                {
+                  var d = item.Device;
+                  <tr class="@(d.IsOnline ? "" : "is-offline")">
+                    <td data-label="Status" class="cell-status">
+                      <span class="status @item.State.CssClass">@(d.IsOnline ? item.State.Label : "Offline " + DisplayFormat.Since(d.LastSeenUtc, utcNow))</span>
+                    </td>
+                    <td data-label="Device" class="cell-title"><div class="cell-stack"><span class="code">@d.DeviceCode</span><span class="sub">@(string.IsNullOrWhiteSpace(d.Location) ? "No location" : d.Location)</span></div></td>
+                    <td data-label="Problem">
+                      @if (!d.IsOnline)
+                      {
+                        <span class="warn-text">Last seen @DisplayFormat.Relative(d.LastSeenUtc, utcNow).ToLowerInvariant()</span>
+                      }
+                      else
+                      {
+                        <span>Online, nothing scheduled now</span>@if (!string.IsNullOrEmpty(d.UpcomingPlaylist)) {<span class="sub"> · next @d.UpcomingStartText</span>}
+                      }
+                    </td>
+                    <td class="cell-actions">
+                      <div class="row-actions"><a class="btn btn--sm" href="/portal/devices?q=@Uri.EscapeDataString(d.DeviceCode)">@(d.IsOnline ? "Play now" : "Open")</a></div>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+            @if (attention.Count > 8)
+            {
+              <p class="list-note"><a href="/portal/devices#attention">@(attention.Count - 8) more</a></p>
+            }
+          }
+        </section>
+
+        <section class="card" aria-labelledby="activityTitle">
+          <header class="card__head"><h2 class="card__title" id="activityTitle">Recent activity</h2></header>
+          @if (!Model.Activity.Any())
+          {
+            <p class="empty-inline">Uploads, schedules and paired devices show up here.</p>
+          }
+          else
+          {
+            <ul class="activity">
+              @foreach (var e in Model.Activity)
+              {
+                <li>
+                  <i class="bi @e.Icon" aria-hidden="true"></i>
+                  <a class="truncate" href="@e.Href">@e.Text</a>
+                  <span class="sub nowrap">@DisplayFormat.Relative(e.UtcTime, utcNow)</span>
+                </li>
+              }
+            </ul>
+          }
+        </section>
+      </div>
+
+      <div class="dash-side">
+        <section class="card" aria-labelledby="playingTitle">
+          <header class="card__head">
+            <h2 class="card__title" id="playingTitle">Playing now</h2>
+            <span class="sub">@Model.PlayingNow.Count</span>
+            <div class="card__head-actions"><a class="link-arrow" href="/portal/schedules">Schedules <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>
+          </header>
+          @if (!Model.PlayingNow.Any())
+          {
+            <p class="empty-inline">Nothing on air right now.</p>
+          }
+          else
+          {
+            <ul class="sched-mini">
+              @foreach (var s in Model.PlayingNow)
+              {
+                <li>
+                  <span class="thumb"><img src="@(s.ThumbnailUrl ?? placeholder)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
+                  <span class="cell-stack"><span class="t truncate">@s.Name</span><span class="sub">@s.WhenText · @DisplayFormat.Plural(s.DeviceCount, "device")</span></span>
+                </li>
+              }
+            </ul>
+          }
+        </section>
+
+        <section class="card" aria-labelledby="nextTitle">
+          <header class="card__head"><h2 class="card__title" id="nextTitle">Up next</h2><span class="sub">@Model.UpNext.Count</span></header>
+          @if (!Model.UpNext.Any())
+          {
+            <p class="empty-inline">Nothing queued.</p>
+          }
+          else
+          {
+            <ul class="sched-mini">
+              @foreach (var s in Model.UpNext)
+              {
+                <li>
+                  <span class="thumb"><img src="@(s.ThumbnailUrl ?? placeholder)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
+                  <span class="cell-stack"><span class="t truncate">@s.Name</span><span class="sub">@s.WhenText · @DisplayFormat.Plural(s.DeviceCount, "device")</span></span>
+                </li>
+              }
+            </ul>
+          }
+        </section>
+      </div>
+    </div>
+  }
 </div>

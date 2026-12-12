@@ -1,238 +1,273 @@
-@using VendingAdSystem.Helpers
 @model List<Device>
 @{
     ViewData["Title"] = "Devices";
-    var totalDevices = Convert.ToInt32(ViewBag.TotalDevices ?? Model.Count);
-    var onlineCount = Convert.ToInt32(ViewBag.OnlineCount ?? 0);
-    var offlineCount = Convert.ToInt32(ViewBag.OfflineCount ?? 0);
     var currentByDevice = ViewBag.CurrentScheduleByDevice as Dictionary<int, PlaybackSchedule> ?? new Dictionary<int, PlaybackSchedule>();
     var upcomingByDevice = ViewBag.UpcomingScheduleByDevice as Dictionary<int, PlaybackSchedule> ?? new Dictionary<int, PlaybackSchedule>();
     var playlists = ViewBag.Playlists as List<Playlist> ?? new List<Playlist>();
     var medias = ViewBag.Medias as List<Media> ?? new List<Media>();
+    var schedules = ViewBag.Schedules as List<PlaybackSchedule> ?? new List<PlaybackSchedule>();
     var utcNow = ViewBag.UtcNow as DateTime? ?? DateTime.UtcNow;
+    var vietnamNow = ViewBag.VietnamNow as DateTime? ?? VietnamTimeFormatter.ToVietnamTime(utcNow);
     var deviceQuery = ViewBag.DeviceQuery as string ?? string.Empty;
     var deviceStatus = ViewBag.DeviceStatus as string ?? string.Empty;
-    var deviceSortBy = ViewBag.DeviceSortBy as string ?? "deviceCode";
-    var deviceSortDir = ViewBag.DeviceSortDir as string ?? "asc";
+    var totalDevices = Convert.ToInt32(ViewBag.TotalDevices ?? Model.Count);
     var onlineByDeviceCode = ViewBag.OnlineByDeviceCode as Dictionary<string, bool> ?? new Dictionary<string, bool>();
+    var serverFiltered = !string.IsNullOrWhiteSpace(deviceQuery) || !string.IsNullOrEmpty(deviceStatus);
     const string placeholder = "/images/video-placeholder.svg";
-
-    string FilterUrl(string status)
-    {
-        var query = new List<string>();
-        if (!string.IsNullOrEmpty(status)) query.Add("status=" + status);
-        if (!string.IsNullOrWhiteSpace(deviceQuery)) query.Add("q=" + Uri.EscapeDataString(deviceQuery));
-        if (deviceSortBy != "deviceCode") query.Add("sortBy=" + deviceSortBy);
-        if (deviceSortDir != "asc") query.Add("sortDir=" + deviceSortDir);
-        return "/portal/devices" + (query.Count > 0 ? "?" + string.Join("&", query) : string.Empty);
-    }
 
     string? ThumbFor(PlaybackSchedule? schedule) => schedule?.Items
         .OrderBy(i => i.OrderIndex)
         .Select(i => i.Media?.ThumbnailUrl)
         .FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
 
-    async Task DeviceActions(Device device, bool isLocal)
+    var rows = Model.Select(device =>
     {
-        <button type="button" class="btn btn--secondary btn--sm" onclick="openQuickPlay(@device.Id)"><i class="bi bi-play-fill" aria-hidden="true"></i>Play now</button>
-        <div class="menu-wrap">
-          <button type="button" class="btn btn--ghost btn--sm btn--icon" data-menu-toggle aria-expanded="false" aria-controls="deviceMenu-@device.Id" aria-label="More actions for @device.DeviceCode"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
-          <div class="menu" id="deviceMenu-@device.Id">
-            <button type="button" class="menu__item" data-modal-open="deviceDetail-@device.Id"><i class="bi bi-info-circle" aria-hidden="true"></i>View details</button>
-            @if (isLocal)
-            {
-              <button type="button" class="menu__item" data-device-code="@device.DeviceCode" onclick="forceDeviceOnline(this.dataset.deviceCode, this)"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>Back to schedule</button>
-            }
-            <div class="menu__sep"></div>
-            <form method="post" action="/portal/devices/delete">
-              @Html.AntiForgeryToken()
-              <input type="hidden" name="deviceId" value="@device.Id" />
-              <button type="submit" class="menu__item menu__item--danger" data-confirm="Remove @device.DeviceCode from your fleet?" data-confirm-detail="The player stops receiving schedules until you pair it again with a new code." data-confirm-action="Remove device"><i class="bi bi-trash3" aria-hidden="true"></i>Remove device</button>
-            </form>
-          </div>
-        </div>
-    }
+        var isOnline = onlineByDeviceCode.GetValueOrDefault(device.DeviceCode);
+        var isLocal = string.Equals(device.PlaybackMode, "Local", StringComparison.OrdinalIgnoreCase);
+        var current = currentByDevice.GetValueOrDefault(device.Id);
+        return new
+        {
+            Device = device,
+            IsOnline = isOnline,
+            IsLocal = isLocal,
+            Current = current,
+            Next = upcomingByDevice.GetValueOrDefault(device.Id),
+            State = DisplayFormat.DeviceStatus(isOnline, isLocal, current != null),
+            Group = PushPanelModel.LocationGroup(device.Location)
+        };
+    })
+    .OrderBy(r => r.State.Rank)
+    .ThenBy(r => r.Device.DeviceCode)
+    .ToList();
+
+    var onlineCount = rows.Count(r => r.IsOnline);
+    var offlineCount = rows.Count - onlineCount;
+    var attentionCount = rows.Count(r => r.State.Key is "offline" or "idle");
+    var localCount = rows.Count(r => r.IsLocal);
+    var groups = rows.Select(r => r.Group).Distinct().OrderBy(g => g == "No location").ThenBy(g => g).ToList();
+    var push = PushPanelModel.Build(Model, d => onlineByDeviceCode.GetValueOrDefault(d.DeviceCode), schedules, medias, playlists, "devices", TempData["ScheduleDraftJson"] as string, utcNow);
 }
 
-<div class="devices-page">
-  <header class="page-head">
-    <div>
-      <h1 class="page-title">Devices</h1>
-      <p class="page-sub">@DisplayFormat.Plural(totalDevices, "device") paired · @onlineCount online · @offlineCount offline</p>
-    </div>
-    <div class="page-head__actions">
-      <button type="button" class="btn btn--primary" data-modal-open="addModal"><i class="bi bi-plus-lg" aria-hidden="true"></i>Add device</button>
-    </div>
-  </header>
-
-  <form method="get" action="/portal/devices" id="deviceFilterForm" class="toolbar" role="search">
-    @if (!string.IsNullOrEmpty(deviceStatus))
+<header class="page-head">
+  <div>
+    <h1>Devices</h1>
+    <p class="page-sub">@DisplayFormat.Plural(rows.Count, "device") · @onlineCount online · @offlineCount offline</p>
+  </div>
+  <div class="page-head__actions">
+    <button type="button" class="btn" data-modal-open="addModal"><i class="bi bi-plus-lg" aria-hidden="true"></i>Add device</button>
+    @if (rows.Any())
     {
-      <input type="hidden" name="status" value="@deviceStatus" />
+      <button type="button" class="btn btn--primary" data-push-open="now"><i class="bi bi-play-fill" aria-hidden="true"></i>Push content</button>
     }
-    <nav class="seg" aria-label="Filter by status">
-      <a class="seg__item" href="@FilterUrl("")" aria-current="@(string.IsNullOrEmpty(deviceStatus) ? "true" : null)">All <span class="seg__count">@totalDevices</span></a>
-      <a class="seg__item" href="@FilterUrl("online")" aria-current="@(deviceStatus == "online" ? "true" : null)"><span class="dot dot--ok" aria-hidden="true"></span>Online <span class="seg__count">@onlineCount</span></a>
-      <a class="seg__item" href="@FilterUrl("offline")" aria-current="@(deviceStatus == "offline" ? "true" : null)"><span class="dot dot--bad" aria-hidden="true"></span>Offline <span class="seg__count">@offlineCount</span></a>
-    </nav>
-    <label class="input-icon toolbar__search">
-      <span class="sr-only">Search devices</span>
-      <i class="bi bi-search" aria-hidden="true"></i>
-      <input class="input" type="search" name="q" value="@deviceQuery" placeholder="Search by device code or location" />
-    </label>
-    <label class="toolbar__sort">
-      <span class="sr-only">Sort by</span>
-      <select class="select" name="sortBy" onchange="this.form.submit()">
-        <option value="deviceCode" selected="@(deviceSortBy == "deviceCode")">Device code</option>
-        <option value="lastSeen" selected="@(deviceSortBy == "lastSeen")">Last check-in</option>
-      </select>
-    </label>
-    <label class="toolbar__sort">
-      <span class="sr-only">Order</span>
-      <select class="select" name="sortDir" onchange="this.form.submit()">
-        <option value="asc" selected="@(deviceSortDir == "asc")">@(deviceSortBy == "lastSeen" ? "Oldest first" : "A to Z")</option>
-        <option value="desc" selected="@(deviceSortDir == "desc")">@(deviceSortBy == "lastSeen" ? "Newest first" : "Z to A")</option>
-      </select>
-    </label>
-  </form>
+  </div>
+</header>
 
-@if (!Model.Any())
+@if (serverFiltered)
+{
+  <p class="note note--info filter-note">Showing devices matching @(string.IsNullOrWhiteSpace(deviceQuery) ? deviceStatus : "“" + deviceQuery + "”"). <a href="/portal/devices">Show all @totalDevices devices</a></p>
+}
+
+@if (!rows.Any() && totalDevices == 0)
 {
   <section class="card">
-    @if (totalDevices == 0)
-    {
-      <div class="empty">
-        <div class="empty__icon"><i class="bi bi-display" aria-hidden="true"></i></div>
-        <p class="empty__title">Pair your first device</p>
-        <p class="empty__text">Install the VendAD player on an Android TV box or tablet. It shows a 6-digit pairing code; enter it here to add the screen to your fleet.</p>
-        <button type="button" class="btn btn--primary" data-modal-open="addModal"><i class="bi bi-plus-lg" aria-hidden="true"></i>Add device</button>
-      </div>
-    }
-    else
-    {
-      <div class="empty">
-        <div class="empty__icon"><i class="bi bi-search" aria-hidden="true"></i></div>
-        <p class="empty__title">No devices match</p>
-        <p class="empty__text">Try another search or clear the filters.</p>
-        <a class="btn btn--secondary" href="/portal/devices">Clear filters</a>
-      </div>
-    }
+    <div class="empty-state">
+      <p class="empty-state__title">No devices yet</p>
+      <p>Install the VendAD player on an Android TV box or tablet. It shows a 6-digit pairing code; enter it here.</p>
+      <button type="button" class="btn btn--primary" data-modal-open="addModal"><i class="bi bi-plus-lg" aria-hidden="true"></i>Add device</button>
+    </div>
   </section>
 }
 else
 {
-  <ul class="screen-grid">
-    @foreach (var device in Model)
-    {
-      var isOnline = onlineByDeviceCode.GetValueOrDefault(device.DeviceCode);
-      var current = currentByDevice.GetValueOrDefault(device.Id);
-      var next = upcomingByDevice.GetValueOrDefault(device.Id);
-      var isLocal = string.Equals(device.PlaybackMode, "Local", StringComparison.OrdinalIgnoreCase);
-      var thumb = ThumbFor(current);
-      <li class="screen-card @(isOnline ? "" : "is-offline")">
-        <div class="screen-card__screen">
-          @if (!string.IsNullOrEmpty(thumb))
-          {
-            <img src="@thumb" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" />
-          }
-          else
-          {
-            <span class="screen-card__idle"><i class="bi bi-display" aria-hidden="true"></i>Standby</span>
-          }
-          <span class="screen-card__status">
-            @if (!isOnline)
-            {
-              <span class="badge badge--bad"><span class="dot" aria-hidden="true"></span>Offline · @DisplayFormat.Relative(device.LastSeen, utcNow)</span>
-            }
-            else if (isLocal)
-            {
-              <span class="badge badge--warn"><span class="dot" aria-hidden="true"></span>Local file</span>
-            }
-            else if (current != null)
-            {
-              <span class="badge badge--live"><span class="dot pulse" aria-hidden="true"></span>On air</span>
-            }
-            else
-            {
-              <span class="badge badge--ok"><span class="dot" aria-hidden="true"></span>Online</span>
-            }
-          </span>
-        </div>
-        <div class="screen-card__body">
-          <div class="screen-card__id">
-            <h2 class="screen-card__code">@device.DeviceCode</h2>
-            <p class="muted truncate">@(string.IsNullOrWhiteSpace(device.Location) ? "No location set" : device.Location)</p>
-          </div>
-          <dl class="screen-card__facts">
-            <div><dt>Now</dt><dd class="@(current == null && !isLocal ? "muted" : "")"><span class="truncate">@(isLocal ? (device.LocalFileName ?? "Local file") : current?.Name ?? "Nothing scheduled")</span>@if (current != null && !isLocal) {<span class="muted">@DisplayFormat.TimeRange(current.StartTime, current.EndTime) daily</span>}</dd></div>
-            <div><dt>Next</dt><dd class="@(next == null ? "muted" : "")">@if (next == null) { <text>Nothing queued</text> } else { <span class="truncate">@next.Name</span><span class="muted">@DisplayFormat.NextStart(next, utcNow)</span> }</dd></div>
-          </dl>
-        </div>
-        <div class="screen-card__foot">
-          @{ await DeviceActions(device, isLocal); }
-        </div>
-      </li>
-    }
-  </ul>
+  <div class="tabs" role="group" aria-label="Filter by status" data-device-tabs>
+    <button type="button" class="tab" data-filter="all" aria-pressed="true"><span class="tab__n">@rows.Count</span><span class="tab__l">All devices</span></button>
+    <button type="button" class="tab" data-filter="online" aria-pressed="false"><span class="tab__dot dot-ok" aria-hidden="true"></span><span class="tab__n">@onlineCount</span><span class="tab__l">Online</span></button>
+    <button type="button" class="tab" data-filter="offline" aria-pressed="false"><span class="tab__dot dot-bad" aria-hidden="true"></span><span class="tab__n">@offlineCount</span><span class="tab__l">Offline</span></button>
+    <button type="button" class="tab" data-filter="attention" aria-pressed="false"><span class="tab__dot dot-warn" aria-hidden="true"></span><span class="tab__n">@attentionCount</span><span class="tab__l">Need attention</span></button>
+    <button type="button" class="tab" data-filter="local" aria-pressed="false"><span class="tab__dot dot-warn" aria-hidden="true"></span><span class="tab__n">@localCount</span><span class="tab__l">Local file</span></button>
+  </div>
+
+  <section class="card">
+    <form class="toolbar" role="search" action="/portal/devices" method="get" data-device-toolbar>
+      <label class="search"><i class="bi bi-search" aria-hidden="true"></i><input class="input" type="search" name="q" value="@deviceQuery" placeholder="Search device code or location" aria-label="Search devices" data-device-search /></label>
+      <select class="select" aria-label="Location" data-device-group>
+        <option value="">All locations</option>
+        @foreach (var group in groups)
+        {
+          <option value="@group">@group</option>
+        }
+      </select>
+      <select class="select" aria-label="Sort" data-device-sort>
+        <option value="status">Sort: problems first</option>
+        <option value="code">Sort: device code</option>
+        <option value="seen">Sort: last seen</option>
+      </select>
+      <button type="button" class="btn btn--ghost btn--sm toolbar__meta" onclick="location.reload()" title="Reload"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Updated @vietnamNow.ToString("HH:mm")</button>
+    </form>
+    <table class="table table--stack clickable-rows" data-device-table>
+      <thead>
+        <tr>
+          <th class="cell-check"><input type="checkbox" class="check-all" aria-label="Select all shown devices" /></th>
+          <th>Status</th>
+          <th>Device</th>
+          <th>Now playing</th>
+          <th class="col-wide">Up next</th>
+          <th>Last seen</th>
+          <th class="right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @foreach (var row in rows)
+        {
+          var device = row.Device;
+          var thumb = ThumbFor(row.Current);
+          var seen = device.LastSeen.HasValue ? (long)(utcNow - device.LastSeen.Value).TotalSeconds : long.MaxValue;
+          <tr data-select="@device.Id" class="@(row.IsOnline ? "" : "is-offline")"
+              data-state="@row.State.Key" data-rank="@row.State.Rank" data-code="@device.DeviceCode" data-group="@row.Group"
+              data-text="@($"{device.DeviceCode} {device.Location}".ToLowerInvariant())" data-seen="@seen">
+            <td class="cell-check"><input type="checkbox" class="row-check" aria-label="Select @device.DeviceCode" /></td>
+            <td data-label="Status" class="cell-status">
+              @if (row.State.Key == "offline")
+              {
+                <span class="status status--bad">Offline @DisplayFormat.Since(device.LastSeen, utcNow)</span>
+              }
+              else
+              {
+                <span class="status @row.State.CssClass">@row.State.Label</span>
+              }
+            </td>
+            <td data-label="Device" class="cell-title">
+              <div class="cell-stack"><span class="code">@device.DeviceCode</span><span class="sub">@(string.IsNullOrWhiteSpace(device.Location) ? "No location" : device.Location)</span></div>
+            </td>
+            <td data-label="Now playing">
+              @if (row.IsLocal)
+              {
+                <div class="content"><span class="thumb thumb--empty">FILE</span><div><span class="t" title="@device.LocalFileName">@(device.LocalFileName ?? "Local file")</span><span class="sub">From device storage</span></div></div>
+              }
+              else if (row.Current == null)
+              {
+                <span class="none">@(row.IsOnline ? "Nothing playing" : "Not reporting")</span>
+              }
+              else
+              {
+                <div class="content @(row.IsOnline ? "" : "is-stale")">
+                  <span class="thumb"><img src="@(thumb ?? placeholder)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
+                  <div><span class="t" title="@row.Current.Name">@row.Current.Name</span><span class="sub">@(row.IsOnline ? DisplayFormat.TimeRange(row.Current.StartTime, row.Current.EndTime) + " daily" : "Scheduled, not confirmed")</span></div>
+                </div>
+              }
+            </td>
+            <td data-label="Up next" class="col-wide">
+              @if (row.Next == null)
+              {
+                <span class="none">Nothing queued</span>
+              }
+              else
+              {
+                <div class="cell-stack"><span class="t truncate" title="@row.Next.Name">@row.Next.Name</span><span class="sub">@DisplayFormat.NextStart(row.Next, utcNow)</span></div>
+              }
+            </td>
+            <td data-label="Last seen" class="nowrap">
+              @if (row.IsOnline)
+              {
+                @DisplayFormat.Relative(device.LastSeen, utcNow)
+              }
+              else
+              {
+                <span class="warn-text">@DisplayFormat.Relative(device.LastSeen, utcNow)</span>
+              }
+            </td>
+            <td class="cell-actions">
+              <div class="row-actions">
+                <button type="button" class="btn btn--sm" data-push-device="@device.Id"><i class="bi bi-play-fill" aria-hidden="true"></i>Play now</button>
+                <div class="menu-wrap">
+                  <button type="button" class="btn btn--ghost btn--sm btn--icon" data-menu-toggle aria-expanded="false" aria-controls="deviceMenu-@device.Id" aria-label="More actions for @device.DeviceCode"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
+                  <div class="menu" id="deviceMenu-@device.Id">
+                    <button type="button" class="menu__item" data-modal-open="deviceDetail-@device.Id"><i class="bi bi-info-circle" aria-hidden="true"></i>Details</button>
+                    <button type="button" class="menu__item" data-push-device="@device.Id" data-push-mode="schedule"><i class="bi bi-calendar3" aria-hidden="true"></i>Schedule</button>
+                    @if (row.IsLocal)
+                    {
+                      <button type="button" class="menu__item" data-device-code="@device.DeviceCode" onclick="forceDeviceOnline(this.dataset.deviceCode, this)"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>Back to schedule</button>
+                    }
+                    <div class="menu__sep"></div>
+                    <form method="post" action="/portal/devices/delete">
+                      @Html.AntiForgeryToken()
+                      <input type="hidden" name="deviceId" value="@device.Id" />
+                      <button type="submit" class="menu__item menu__item--danger" data-confirm="Remove @device.DeviceCode?" data-confirm-detail="It stops receiving content until you pair it again with a new code." data-confirm-action="Remove device"><i class="bi bi-trash3" aria-hidden="true"></i>Remove device</button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <div class="empty-state" data-device-empty hidden>
+      No devices match these filters. <button type="button" class="btn btn--sm" data-device-reset>Clear filters</button>
+    </div>
+  </section>
 }
+
+<div class="bulk" data-device-bulk role="region" aria-label="Bulk actions">
+  <span class="bulk__count" data-bulk-count></span>
+  <button type="button" class="btn btn--sm btn--primary" data-push-open="now"><i class="bi bi-play-fill" aria-hidden="true"></i>Play now</button>
+  <button type="button" class="btn btn--sm" data-push-open="schedule"><i class="bi bi-calendar3" aria-hidden="true"></i>Schedule</button>
+  <span class="bulk__sep" aria-hidden="true"></span>
+  <button type="button" class="btn btn--sm btn--ghost" data-bulk-clear>Clear</button>
 </div>
 
-@foreach (var device in Model)
+@foreach (var row in rows)
 {
-  var current = currentByDevice.GetValueOrDefault(device.Id);
-  var next = upcomingByDevice.GetValueOrDefault(device.Id);
-  var isOnline = onlineByDeviceCode.GetValueOrDefault(device.DeviceCode);
-  var isLocal = string.Equals(device.PlaybackMode, "Local", StringComparison.OrdinalIgnoreCase);
+  var device = row.Device;
   <div class="modal" id="deviceDetail-@device.Id" hidden role="dialog" aria-modal="true" aria-labelledby="deviceDetailTitle-@device.Id">
     <div class="modal__scrim" data-modal-close></div>
     <div class="modal__panel modal__panel--xl">
       <div class="modal__head">
-        <span class="modal__icon"><i class="bi bi-display" aria-hidden="true"></i></span>
         <div>
-          <h2 class="modal__title" id="deviceDetailTitle-@device.Id"><span class="mono">@device.DeviceCode</span></h2>
-          <p class="modal__sub">@(string.IsNullOrWhiteSpace(device.Location) ? "No location set" : device.Location)</p>
+          <h2 class="modal__title" id="deviceDetailTitle-@device.Id"><span class="code">@device.DeviceCode</span></h2>
+          <p class="modal__sub">@(string.IsNullOrWhiteSpace(device.Location) ? "No location" : device.Location)</p>
         </div>
-        <button type="button" class="btn btn--ghost btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        <button type="button" class="btn btn--ghost btn--sm btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
       </div>
       <div class="modal__body">
         <div class="detail-grid">
           <section class="detail-block">
             <h3 class="detail-block__title">Device</h3>
             <dl class="kv">
-              <div><dt>Status</dt><dd><span class="badge @(isOnline ? "badge--ok" : "badge--bad")"><span class="dot" aria-hidden="true"></span>@(isOnline ? "Online" : "Offline")</span></dd></div>
-              <div><dt>Playback</dt><dd>@(isLocal ? "Local file on the device" : "Following its schedule")</dd></div>
-              <div><dt>Current file</dt><dd class="truncate">@(isLocal ? (device.LocalFileName ?? "Local file") : (device.CurrentFileName ?? "Not reported yet"))</dd></div>
-              @if (isLocal)
+              <div><dt>Status</dt><dd><span class="status @row.State.CssClass">@(row.State.Key == "offline" ? "Offline " + DisplayFormat.Since(device.LastSeen, utcNow) : row.State.Label)</span></dd></div>
+              <div><dt>Playback</dt><dd>@(row.IsLocal ? "Local file" : "Follows its schedules")</dd></div>
+              <div><dt>Current file</dt><dd>@(row.IsLocal ? (device.LocalFileName ?? "Local file") : (device.CurrentFileName ?? "Not reported"))</dd></div>
+              @if (row.IsLocal)
               {
                 <div><dt>Local since</dt><dd>@(device.LocalFileStartedUtc.HasValue ? DisplayFormat.DateAndTime(device.LocalFileStartedUtc.Value) : "Unknown")</dd></div>
               }
-              <div><dt>Last check-in</dt><dd>@(device.LastSeen.HasValue ? DisplayFormat.DateAndTime(device.LastSeen.Value) : "Never")</dd></div>
+              <div><dt>Last seen</dt><dd>@(device.LastSeen.HasValue ? DisplayFormat.DateAndTime(device.LastSeen.Value) : "Never")</dd></div>
               <div><dt>Paired</dt><dd>@(device.ClaimedAt.HasValue ? DisplayFormat.Date(device.ClaimedAt.Value) : "Unknown")</dd></div>
             </dl>
-            @if (isLocal)
+            @if (row.IsLocal)
             {
-              <button type="button" class="btn btn--secondary u-mt" data-device-code="@device.DeviceCode" onclick="forceDeviceOnline(this.dataset.deviceCode, this)"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>Back to schedule</button>
+              <button type="button" class="btn btn--sm" data-device-code="@device.DeviceCode" onclick="forceDeviceOnline(this.dataset.deviceCode, this)"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>Back to schedule</button>
             }
           </section>
-          @foreach (var (label, schedule, empty) in new[] { ("Now playing", current, "Nothing is scheduled right now."), ("Up next", next, "Nothing is queued for this device.") })
+          @foreach (var (label, schedule, empty) in new[] { ("Now playing", row.Current, "Nothing scheduled right now."), ("Up next", row.Next, "Nothing queued.") })
           {
             <section class="detail-block">
               <h3 class="detail-block__title">@label</h3>
               @if (schedule == null)
               {
-                <p class="muted">@empty</p>
+                <p class="none">@empty</p>
               }
               else
               {
-                <p class="detail-block__name">@schedule.Name</p>
-                <p class="muted">@DisplayFormat.DateRange(schedule.StartDate, schedule.EndDate) · <span class="mono">@DisplayFormat.TimeRange(schedule.StartTime, schedule.EndTime)</span></p>
-                <ol class="playlist-mini">
+                <p class="t">@schedule.Name</p>
+                <p class="sub">@DisplayFormat.DateRange(schedule.StartDate, schedule.EndDate) · @DisplayFormat.TimeRange(schedule.StartTime, schedule.EndTime)</p>
+                <ol class="mini-list">
                   @foreach (var item in schedule.Items.OrderBy(i => i.OrderIndex))
                   {
                     <li>
-                      <span class="thumb thumb--sm"><img src="@(string.IsNullOrWhiteSpace(item.Media?.ThumbnailUrl) ? placeholder : item.Media.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
+                      <span class="thumb"><img src="@(string.IsNullOrWhiteSpace(item.Media?.ThumbnailUrl) ? placeholder : item.Media.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
                       <span class="truncate">@item.Media?.FileName</span>
-                      <span class="muted mono">@DisplayFormat.Duration(item.Media?.DurationSeconds)</span>
+                      <span class="sub mono">@DisplayFormat.Duration(item.Media?.DurationSeconds)</span>
                     </li>
                   }
                 </ol>
@@ -240,6 +275,10 @@ else
             </section>
           }
         </div>
+      </div>
+      <div class="modal__foot">
+        <button type="button" class="btn" data-modal-close>Close</button>
+        <button type="button" class="btn btn--primary" data-push-device="@device.Id" data-modal-close><i class="bi bi-play-fill" aria-hidden="true"></i>Play now</button>
       </div>
     </div>
   </div>
@@ -249,12 +288,11 @@ else
   <div class="modal__scrim" data-modal-close></div>
   <div class="modal__panel modal__panel--sm">
     <div class="modal__head">
-      <span class="modal__icon"><i class="bi bi-link-45deg" aria-hidden="true"></i></span>
       <div>
-        <h2 class="modal__title" id="addModalTitle">Add a device</h2>
+        <h2 class="modal__title" id="addModalTitle">Add device</h2>
         <p class="modal__sub">Open the VendAD player on the screen. It shows a 6-digit pairing code.</p>
       </div>
-      <button type="button" class="btn btn--ghost btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+      <button type="button" class="btn btn--ghost btn--sm btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
     </div>
     <form method="post" action="/portal/devices">
       @Html.AntiForgeryToken()
@@ -262,157 +300,29 @@ else
         <div class="field">
           <label class="field__label" for="claimCodeInput">Pairing code</label>
           <input type="text" name="claimCode" id="claimCodeInput" class="input input--code" placeholder="000000" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required autofocus />
-          <p class="field__hint">The code expires after the device is paired.</p>
+          <p class="field__hint">The code expires once the device is paired.</p>
         </div>
       </div>
       <div class="modal__foot">
-        <button type="button" class="btn btn--secondary" data-modal-close>Cancel</button>
+        <button type="button" class="btn" data-modal-close>Cancel</button>
         <button type="submit" class="btn btn--primary">Pair device</button>
       </div>
     </form>
   </div>
 </div>
 
-<div class="modal" id="quickPlayModal" hidden role="dialog" aria-modal="true" aria-labelledby="quickPlayTitle">
-  <div class="modal__scrim" data-modal-close></div>
-  <div class="modal__panel">
-    <div class="modal__head">
-      <span class="modal__icon"><i class="bi bi-play-fill" aria-hidden="true"></i></span>
-      <div>
-        <h2 class="modal__title" id="quickPlayTitle">Play now</h2>
-        <p class="modal__sub" id="quickPlayDeviceInfo">Pick what to play. It starts right away and runs until 23:59.</p>
-      </div>
-      <button type="button" class="btn btn--ghost btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
-    </div>
-    <form method="post" action="/portal/schedules/create" id="quickPlayForm">
-      @Html.AntiForgeryToken()
-      <input type="hidden" name="actionType" value="immediate" />
-      <input type="hidden" name="DeviceIds" id="quickPlayDeviceId" />
-      <input type="hidden" name="Name" id="quickPlayName" />
-      <input type="hidden" name="StartDate" id="quickPlayStartDate" />
-      <input type="hidden" name="EndDate" id="quickPlayEndDate" />
-      <input type="hidden" name="StartTime" id="quickPlayStartTime" />
-      <input type="hidden" name="EndTime" id="quickPlayEndTime" />
-      <input type="hidden" name="PlaylistId" id="quickPlayPlaylistId" />
-      <div class="modal__body">
-        <div class="seg seg--block" role="tablist" aria-label="Content type">
-          <button type="button" class="seg__item" role="tab" id="quickPlayMediaTab" aria-controls="quickPlayMediaPanel" aria-selected="true" aria-current="true" onclick="switchQuickPlaySource('media')">Videos</button>
-          <button type="button" class="seg__item" role="tab" id="quickPlayPlaylistTab" aria-controls="quickPlayPlaylistPanel" aria-selected="false" onclick="switchQuickPlaySource('playlist')">Playlists</button>
-        </div>
-        <div id="quickPlayMediaPanel" role="tabpanel" aria-labelledby="quickPlayMediaTab">
-          @if (!medias.Any())
-          {
-            <div class="empty empty--compact"><p class="empty__title">Your library is empty</p><p class="empty__text">Upload a video first, then come back to play it.</p><a class="btn btn--secondary btn--sm" href="/portal/videos">Go to videos</a></div>
-          }
-          else
-          {
-            <div class="pick-list">
-              @foreach (var media in medias)
-              {
-                <label class="pick">
-                  <input type="checkbox" name="MediaIds" value="@media.Id" data-quickplay-media />
-                  <span class="thumb thumb--sm"><img src="@(string.IsNullOrWhiteSpace(media.ThumbnailUrl) ? placeholder : media.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
-                  <span class="pick__text"><span class="truncate">@media.FileName</span><span class="muted">@(media.MediaType == MediaType.YouTube ? "YouTube" : DisplayFormat.Duration(media.DurationSeconds) + " · " + DisplayFormat.FileSize(media.FileSize))</span></span>
-                </label>
-              }
-            </div>
-          }
-        </div>
-        <div id="quickPlayPlaylistPanel" role="tabpanel" aria-labelledby="quickPlayPlaylistTab" hidden>
-          @if (!playlists.Any())
-          {
-            <div class="empty empty--compact"><p class="empty__title">No playlists yet</p><p class="empty__text">Group videos into a playlist to play them in order.</p><a class="btn btn--secondary btn--sm" href="/portal/playlist">Go to playlists</a></div>
-          }
-          else
-          {
-            <div class="pick-list">
-              @foreach (var playlist in playlists)
-              {
-                var items = playlist.Items.OrderBy(i => i.OrderIndex).ToList();
-                var firstThumb = items.Select(i => i.Media?.ThumbnailUrl).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
-                <label class="pick">
-                  <input type="radio" name="playlistChoice" value="@playlist.Id" data-quickplay-playlist />
-                  <span class="thumb thumb--sm"><img src="@(firstThumb ?? placeholder)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
-                  <span class="pick__text"><span class="truncate">@playlist.Name</span><span class="muted">@DisplayFormat.Plural(items.Count, "video")</span></span>
-                </label>
-              }
-            </div>
-          }
-        </div>
-      </div>
-      <div class="modal__foot">
-        <button type="button" class="btn btn--secondary" data-modal-close>Cancel</button>
-        <button type="submit" class="btn btn--primary" id="quickPlaySubmitBtn"><i class="bi bi-play-fill" aria-hidden="true"></i>Play now</button>
-      </div>
-    </form>
-  </div>
-</div>
+<partial name="_PushPanel" model="push" />
 
 @section Scripts {
 <script>
   (function () {
-    var quickPlaySource = "media";
-    var devices = {};
-    @foreach (var device in Model)
-    {
-      <text>devices[@device.Id] = { code: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(device.DeviceCode)), location: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(device.Location ?? "")) };</text>
-    }
-
     var claim = document.getElementById("claimCodeInput");
     if (claim) claim.addEventListener("input", function () { this.value = this.value.replace(/[^0-9]/g, "").slice(0, 6); });
 
-    function pad(n) { return String(n).padStart(2, "0"); }
-    function setQuickPlayDateTime() {
-      var now = new Date();
-      var day = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
-      document.getElementById("quickPlayStartDate").value = day;
-      document.getElementById("quickPlayEndDate").value = day;
-      document.getElementById("quickPlayStartTime").value = pad(now.getHours()) + ":" + pad(Math.min(now.getMinutes(), 58));
-      document.getElementById("quickPlayEndTime").value = "23:59";
-    }
-
-    function clearSelection() {
-      document.querySelectorAll('#quickPlayForm input[name="MediaIds"]').forEach(function (i) { i.checked = false; });
-      document.querySelectorAll("#quickPlayForm input[data-quickplay-playlist]").forEach(function (i) { i.checked = false; });
-      document.getElementById("quickPlayPlaylistId").value = "";
-    }
-
-    window.switchQuickPlaySource = function (source) {
-      quickPlaySource = source;
-      var media = source === "media";
-      document.getElementById("quickPlayMediaPanel").hidden = !media;
-      document.getElementById("quickPlayPlaylistPanel").hidden = media;
-      var mediaTab = document.getElementById("quickPlayMediaTab");
-      var listTab = document.getElementById("quickPlayPlaylistTab");
-      mediaTab.setAttribute("aria-selected", media); listTab.setAttribute("aria-selected", !media);
-      if (media) { mediaTab.setAttribute("aria-current", "true"); listTab.removeAttribute("aria-current"); }
-      else { listTab.setAttribute("aria-current", "true"); mediaTab.removeAttribute("aria-current"); }
-      if (media) {
-        document.getElementById("quickPlayPlaylistId").value = "";
-        document.querySelectorAll("#quickPlayForm input[data-quickplay-playlist]").forEach(function (i) { i.checked = false; });
-      } else {
-        document.querySelectorAll('#quickPlayForm input[name="MediaIds"]').forEach(function (i) { i.checked = false; });
-      }
-    };
-
-    window.openQuickPlay = function (deviceId) {
-      var device = devices[deviceId];
-      if (!device) return;
-      document.getElementById("quickPlayDeviceId").value = deviceId;
-      document.getElementById("quickPlayName").value = "Play now · " + device.code;
-      document.getElementById("quickPlayTitle").textContent = "Play now on " + device.code;
-      document.getElementById("quickPlayDeviceInfo").textContent = (device.location ? device.location + ". " : "") + "Starts right away and runs until 23:59.";
-      setQuickPlayDateTime();
-      clearSelection();
-      window.switchQuickPlaySource("media");
-      VendAD.openModal("quickPlayModal");
-    };
-
     window.forceDeviceOnline = async function (deviceCode, button) {
       if (!deviceCode || !button) return;
-      var original = button.innerHTML;
       button.disabled = true;
-      button.innerHTML = '<i class="bi bi-arrow-repeat" aria-hidden="true"></i>Switching';
+      button.classList.add("is-busy");
       try {
         var response = await fetch("/api/portal/devices/" + encodeURIComponent(deviceCode) + "/force-online", {
           method: "POST",
@@ -428,27 +338,86 @@ else
         setTimeout(function () { location.reload(); }, 650);
       } catch (error) {
         button.disabled = false;
-        button.innerHTML = original;
+        button.classList.remove("is-busy");
         window.showToast(error.message, "error");
       }
     };
 
-    document.querySelectorAll("#quickPlayForm input[data-quickplay-playlist]").forEach(function (input) {
-      input.addEventListener("change", function () {
-        if (!this.checked) return;
-        document.getElementById("quickPlayPlaylistId").value = this.value;
-      });
+    var table = document.querySelector("[data-device-table]");
+    if (!table) return;
+    var bulkBar = document.querySelector("[data-device-bulk]");
+    var selection = VendAD.bulk({ table: table, bar: bulkBar, noun: ["device", "devices"] });
+    var tabs = document.querySelector("[data-device-tabs]");
+    var search = document.querySelector("[data-device-search]");
+    var group = document.querySelector("[data-device-group]");
+    var sort = document.querySelector("[data-device-sort]");
+    var empty = document.querySelector("[data-device-empty]");
+    var tbody = table.tBodies[0];
+    var allRows = Array.prototype.slice.call(tbody.rows);
+    var filter = "all";
+
+    function matches(row) {
+      var s = row.dataset.state;
+      var byState = filter === "all"
+        || (filter === "online" && s !== "offline")
+        || (filter === "offline" && s === "offline")
+        || (filter === "attention" && (s === "offline" || s === "idle"))
+        || (filter === "local" && s === "local");
+      var text = search.value.trim().toLowerCase();
+      return byState && (!group.value || row.dataset.group === group.value) && (!text || row.dataset.text.indexOf(text) >= 0);
+    }
+
+    function render() {
+      tabs.querySelectorAll("[data-filter]").forEach(function (t) { t.setAttribute("aria-pressed", String(t.dataset.filter === filter)); });
+      var key = sort.value;
+      allRows.slice().sort(function (a, b) {
+        if (key === "code") return a.dataset.code.localeCompare(b.dataset.code);
+        if (key === "seen") return Number(b.dataset.seen) - Number(a.dataset.seen);
+        return Number(a.dataset.rank) - Number(b.dataset.rank) || a.dataset.code.localeCompare(b.dataset.code);
+      }).forEach(function (row) { tbody.appendChild(row); });
+      var shown = 0;
+      allRows.forEach(function (row) { var on = matches(row); row.hidden = !on; if (on) shown++; });
+      empty.hidden = shown > 0;
+      table.tHead.hidden = shown === 0;
+      selection.sync();
+    }
+
+    tabs.addEventListener("click", function (e) {
+      var tab = e.target.closest("[data-filter]");
+      if (!tab) return;
+      filter = tab.dataset.filter;
+      history.replaceState(null, "", filter === "all" ? location.pathname + location.search : "#" + filter);
+      render();
+    });
+    search.addEventListener("input", render);
+    group.addEventListener("change", render);
+    sort.addEventListener("change", render);
+    document.querySelector("[data-device-toolbar]").addEventListener("submit", function (e) { e.preventDefault(); render(); });
+    document.querySelector("[data-device-reset]").addEventListener("click", function () {
+      filter = "all"; search.value = ""; group.value = "";
+      render();
     });
 
-    document.getElementById("quickPlayForm").addEventListener("submit", function (e) {
-      var mediaIds = document.querySelectorAll('#quickPlayForm input[name="MediaIds"]:checked');
-      var playlistId = document.getElementById("quickPlayPlaylistId").value;
-      if (quickPlaySource === "media") {
-        document.getElementById("quickPlayPlaylistId").value = "";
-        if (!mediaIds.length) { e.preventDefault(); window.showToast("Pick at least one video to play.", "error"); }
+    var hash = location.hash.replace("#", "");
+    if (["online", "offline", "attention", "local"].indexOf(hash) >= 0) filter = hash;
+    render();
+    if (hash === "push") {
+      // push-panel.js is deferred; it is ready once the document is parsed.
+      document.addEventListener("DOMContentLoaded", function () {
+        history.replaceState(null, "", location.pathname + location.search);
+        PushPanel.open({ mode: "now" });
+      });
+    }
+
+    // Push content: the selection, one row, or nobody yet.
+    document.addEventListener("click", function (e) {
+      var one = e.target.closest("[data-push-device]");
+      if (one) {
+        PushPanel.open({ deviceIds: [Number(one.dataset.pushDevice)], mode: one.dataset.pushMode || "now", opener: one });
         return;
       }
-      if (!playlistId) { e.preventDefault(); window.showToast("Pick a playlist to play.", "error"); }
+      var many = e.target.closest("[data-push-open]");
+      if (many) PushPanel.open({ deviceIds: selection.selected().map(Number), mode: many.dataset.pushOpen, opener: many });
     });
   })();
 </script>

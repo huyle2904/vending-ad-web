@@ -9,27 +9,30 @@
 <div class="profile-page">
   <header class="page-head">
     <div>
-      <h1 class="page-title">Account and password</h1>
+      <h1>Account and password</h1>
       <p class="page-sub">Your sign-in details. An administrator manages the rest of your account.</p>
     </div>
   </header>
 
   <div class="settings-grid">
-    <section class="panel" aria-labelledby="accountTitle">
-      <header class="panel__head"><h2 class="panel__title" id="accountTitle">Your account</h2></header>
-      <div class="person person--lg">
-        <span class="avatar avatar--xl" aria-hidden="true">@initial</span>
-        <span class="person__text"><strong>@name</strong><span class="muted">@role</span></span>
+    <section class="card" aria-labelledby="accountTitle">
+      <header class="card__head"><h2 class="card__title" id="accountTitle">Your account</h2></header>
+      <div class="card__body">
+      <div class="person">
+        <span class="avatar" aria-hidden="true">@initial</span>
+        <span class="cell-stack"><strong>@name</strong><span class="sub">@role</span></span>
       </div>
       <dl class="kv">
         <div><dt>Email</dt><dd>@(string.IsNullOrWhiteSpace(email) ? "Not set" : email)</dd></div>
         <div><dt>Role</dt><dd>@role</dd></div>
       </dl>
-      <p class="muted panel__note">To change your username or email, ask an administrator.</p>
+      <p class="sub card-note">To change your username or email, ask an administrator.</p>
+      </div>
     </section>
 
-    <section class="panel" aria-labelledby="passwordTitle">
-      <header class="panel__head"><h2 class="panel__title" id="passwordTitle">Change password</h2></header>
+    <section class="card" aria-labelledby="passwordTitle">
+      <header class="card__head"><h2 class="card__title" id="passwordTitle">Change password</h2></header>
+      <div class="card__body">
       <form method="post" action="/account/profile/change-password" class="form-stack" id="passwordForm" novalidate>
         @Html.AntiForgeryToken()
         <div class="field">
@@ -48,6 +51,7 @@
         <p class="field__error" id="passwordError" role="alert" hidden></p>
         <div><button type="submit" class="btn btn--primary">Change password</button></div>
       </form>
+      </div>
     </section>
   </div>
 </div>

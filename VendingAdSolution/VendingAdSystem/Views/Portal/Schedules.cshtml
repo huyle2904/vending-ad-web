@@ -1,4 +1,4 @@
-@using VendingAdSystem.Helpers
+@inject VendingAdSystem.Application.Services.IDevicePresenceService Presence
 @model List<PlaybackSchedule>
 @{
     var devices = (List<Device>)ViewBag.Devices;
@@ -16,134 +16,147 @@
         .OrderBy(s => rank[statuses[s.Id].Key])
         .ThenBy(s => statuses[s.Id].Key == "ended" ? -s.EndDate.Ticks : s.StartDate.Ticks + s.StartTime.Ticks)
         .ToList();
-    int CountOf(string key) => statuses.Values.Count(x => x.Key == key);
-    var onAir = CountOf("onair");
-    var upcomingCount = CountOf("upcoming") + CountOf("waiting");
-    string BadgeFor(string key) => key switch
+    int CountOf(params string[] keys) => statuses.Values.Count(x => keys.Contains(x.Key));
+    string StatusClass(string key) => key switch
     {
-        "onair" => "badge--live",
-        "waiting" => "badge--ok",
-        "upcoming" => "badge--info",
-        "paused" => "badge--warn",
-        _ => ""
+        "onair" => "status--ok",
+        "waiting" or "upcoming" => "status--info",
+        "paused" => "status--warn",
+        _ => "status--idle"
     };
     string ThumbOf(PlaybackSchedule s) => s.Items.OrderBy(i => i.OrderIndex).Select(i => i.Media?.ThumbnailUrl).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t)) ?? placeholder;
     string MediaMeta(Media m) => m.MediaType == MediaType.YouTube ? "YouTube" : $"{DisplayFormat.Duration(m.DurationSeconds)} · {DisplayFormat.FileSize(m.FileSize)}";
+
+    var online = new Dictionary<int, bool>();
+    foreach (var d in devices)
+        online[d.Id] = await Presence.IsOnlineAsync(d.DeviceCode, d.LastSeen, utcNow);
+    var push = PushPanelModel.Build(devices, d => online.GetValueOrDefault(d.Id), Model, medias, playlists, "schedules", scheduleDraftJson, utcNow);
 }
 
-<div class="schedules-page">
-  <header class="page-head">
-    <div>
-      <h1 class="page-title">Schedules</h1>
-      <p class="page-sub">
-        @if (Model.Any())
-        {
-          <text>@DisplayFormat.Plural(Model.Count, "schedule") · @onAir on air now · @upcomingCount coming up</text>
-        }
-        else
-        {
-          <text>Decide what plays on which screen, and when.</text>
-        }
-      </p>
-    </div>
-    <div class="page-head__actions">
-      <button type="button" class="btn btn--secondary" data-create-mode="immediate" onclick="openCreateSchedule('immediate')"><i class="bi bi-lightning-charge" aria-hidden="true"></i>Play now</button>
-      <button type="button" class="btn btn--primary" data-create-mode="schedule" onclick="openCreateSchedule('schedule')"><i class="bi bi-plus-lg" aria-hidden="true"></i>New schedule</button>
-    </div>
-  </header>
+<header class="page-head">
+  <div>
+    <h1>Schedules</h1>
+    <p class="page-sub">
+      @if (Model.Any())
+      {
+        <text>@DisplayFormat.Plural(Model.Count, "schedule") · @CountOf("onair") on air · @CountOf("waiting", "upcoming") coming up</text>
+      }
+      else
+      {
+        <text>What plays on which device, and when.</text>
+      }
+    </p>
+  </div>
+  <div class="page-head__actions">
+    <button type="button" class="btn" data-create-mode="immediate"><i class="bi bi-play-fill" aria-hidden="true"></i>Play now</button>
+    <button type="button" class="btn btn--primary" data-create-mode="schedule"><i class="bi bi-plus-lg" aria-hidden="true"></i>New schedule</button>
+  </div>
+</header>
 
 @if (!Model.Any())
 {
   <section class="card">
-    <div class="empty empty--hero">
-      <div class="empty__icon"><i class="bi bi-calendar-week" aria-hidden="true"></i></div>
-      <p class="empty__title">No schedules yet</p>
-      <p class="empty__text">A schedule plays a set of videos or a playlist on the devices you pick, every day between two times. Use Play now to put something on screen straight away.</p>
-      <div class="empty__actions">
-        <button type="button" class="btn btn--secondary" onclick="openCreateSchedule('immediate')"><i class="bi bi-lightning-charge" aria-hidden="true"></i>Play now</button>
-        <button type="button" class="btn btn--primary" onclick="openCreateSchedule('schedule')"><i class="bi bi-plus-lg" aria-hidden="true"></i>New schedule</button>
-      </div>
+    <div class="empty-state">
+      <p class="empty-state__title">No schedules yet</p>
+      <p>A schedule plays videos or a playlist on the devices you pick, every day between two times. Use New schedule above to make one, or Play now to put something on screen straight away.</p>
     </div>
   </section>
 }
 else
 {
-  <div class="toolbar">
-    <div class="seg" role="group" aria-label="Filter schedules" data-schedule-filter>
-      <button type="button" class="seg__item" data-filter="all" aria-current="true">All <span class="seg__count">@Model.Count</span></button>
-      <button type="button" class="seg__item" data-filter="onair"><span class="dot dot--live" aria-hidden="true"></span>On air <span class="seg__count">@onAir</span></button>
-      <button type="button" class="seg__item" data-filter="upcoming">Coming up <span class="seg__count">@upcomingCount</span></button>
-      <button type="button" class="seg__item" data-filter="paused">Paused <span class="seg__count">@CountOf("paused")</span></button>
-      <button type="button" class="seg__item" data-filter="ended">Ended <span class="seg__count">@CountOf("ended")</span></button>
-    </div>
+  <div class="tabs" role="group" aria-label="Filter by status" data-schedule-tabs>
+    <button type="button" class="tab" data-filter="all" aria-pressed="true"><span class="tab__n">@Model.Count</span><span class="tab__l">All</span></button>
+    <button type="button" class="tab" data-filter="onair" aria-pressed="false"><span class="tab__dot dot-ok" aria-hidden="true"></span><span class="tab__n">@CountOf("onair")</span><span class="tab__l">On air</span></button>
+    <button type="button" class="tab" data-filter="upcoming" aria-pressed="false"><span class="tab__dot dot-info" aria-hidden="true"></span><span class="tab__n">@CountOf("waiting", "upcoming")</span><span class="tab__l">Coming up</span></button>
+    <button type="button" class="tab" data-filter="paused" aria-pressed="false"><span class="tab__dot dot-warn" aria-hidden="true"></span><span class="tab__n">@CountOf("paused")</span><span class="tab__l">Paused</span></button>
+    <button type="button" class="tab" data-filter="ended" aria-pressed="false"><span class="tab__dot dot-idle" aria-hidden="true"></span><span class="tab__n">@CountOf("ended")</span><span class="tab__l">Ended</span></button>
   </div>
 
-  <ul class="sched-list">
-    @foreach (var s in ordered)
-    {
-      var status = statuses[s.Id];
-      var deviceCodes = s.Devices.Select(d => d.Device.DeviceCode).OrderBy(c => c).ToList();
-      var filterKey = status.Key == "waiting" ? "upcoming" : status.Key;
-      <li class="sched schedule-live-card is-@status.Key" data-state="@filterKey">
-        <button type="button" class="sched__thumb thumb" data-modal-open="scheduleDetail-@s.Id" aria-label="Manage @s.Name">
-          <img src="@ThumbOf(s)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" />
-          <span class="sched__count">@DisplayFormat.Plural(s.Items.Count, "video")</span>
-        </button>
-        <div class="sched__main">
-          <div class="sched__status">
-            <span class="badge @BadgeFor(status.Key)">@if (status.Key == "onair") {<span class="dot pulse" aria-hidden="true"></span>}@status.Label</span>
-            <span class="muted">@status.Detail</span>
-          </div>
-          <h2 class="sched__name">@s.Name</h2>
-          <p class="sched__meta">
-            <span><i class="bi bi-clock" aria-hidden="true"></i>@DisplayFormat.TimeRange(s.StartTime, s.EndTime) daily</span>
-            <span><i class="bi bi-calendar3" aria-hidden="true"></i>@DisplayFormat.DateRange(s.StartDate, s.EndDate)</span>
-            @if (s.IsImmediate)
-            {
-              <span><i class="bi bi-lightning-charge" aria-hidden="true"></i>Played now</span>
-            }
-          </p>
-          <ul class="chips" aria-label="Devices">
-            @foreach (var code in deviceCodes.Take(4))
-            {
-              <li class="chip">@code</li>
-            }
-            @if (deviceCodes.Count > 4)
-            {
-              <li class="chip chip--muted">+@(deviceCodes.Count - 4) more</li>
-            }
-          </ul>
-        </div>
-        <div class="sched__actions">
-          <button type="button" class="btn btn--secondary btn--sm" data-modal-open="scheduleDetail-@s.Id">Manage</button>
-          @if (status.Key != "ended")
-          {
-            <form method="post" action="/portal/schedules/toggle">
-              @Html.AntiForgeryToken()
-              <input type="hidden" name="scheduleId" value="@s.Id" />
-              <button type="submit" class="btn btn--ghost btn--sm"><i class="bi @(s.IsActive ? "bi-pause" : "bi-play")" aria-hidden="true"></i>@(s.IsActive ? "Pause" : "Resume")</button>
-            </form>
-          }
-          <div class="menu-wrap">
-            <button type="button" class="btn btn--ghost btn--sm btn--icon" data-menu-toggle aria-expanded="false" aria-controls="scheduleMenu-@s.Id" aria-label="More actions for @s.Name"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
-            <div class="menu" id="scheduleMenu-@s.Id">
-              <button type="button" class="menu__item" data-modal-open="scheduleDetail-@s.Id"><i class="bi bi-sliders" aria-hidden="true"></i>Manage videos</button>
-              <div class="menu__sep"></div>
-              <form method="post" action="/portal/schedules/delete">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="scheduleId" value="@s.Id" />
-                <button type="submit" class="menu__item menu__item--danger" data-confirm="Delete “@s.Name”?" data-confirm-detail="The devices stop playing it at their next check-in." data-confirm-action="Delete schedule"><i class="bi bi-trash3" aria-hidden="true"></i>Delete schedule</button>
-              </form>
-            </div>
-          </div>
-        </div>
-      </li>
-    }
-  </ul>
-  <div class="empty empty--compact" data-filter-empty hidden>
-    <p class="empty__title">Nothing here</p>
-    <p class="empty__text">No schedule matches this filter.</p>
-  </div>
+  <section class="card">
+    <div class="toolbar">
+      <label class="search"><i class="bi bi-search" aria-hidden="true"></i><input class="input" type="search" placeholder="Search schedule, device or video" aria-label="Search schedules" data-schedule-search /></label>
+      <select class="select" aria-label="Device" data-schedule-device>
+        <option value="">All devices</option>
+        @foreach (var d in devices.OrderBy(x => x.DeviceCode))
+        {
+          <option value="@d.DeviceCode">@d.DeviceCode</option>
+        }
+      </select>
+      <span class="toolbar__meta" data-schedule-meta>@DisplayFormat.Plural(Model.Count, "schedule")</span>
+    </div>
+    <table class="table table--stack">
+      <thead>
+        <tr>
+          <th>Status</th>
+          <th>Schedule</th>
+          <th>Devices</th>
+          <th>Daily window</th>
+          <th class="col-wide">Dates</th>
+          <th class="right">Actions</th>
+        </tr>
+      </thead>
+      <tbody data-schedule-rows>
+        @foreach (var s in ordered)
+        {
+          var status = statuses[s.Id];
+          var deviceCodes = s.Devices.Select(d => d.Device.DeviceCode).OrderBy(c => c).ToList();
+          var filterKey = status.Key == "waiting" ? "upcoming" : status.Key;
+          var searchText = $"{s.Name} {string.Join(" ", deviceCodes)} {string.Join(" ", s.Items.Select(i => i.Media?.FileName))}".ToLowerInvariant();
+          <tr class="schedule-live-card @(status.Key == "ended" ? "is-muted" : "")" data-state="@filterKey" data-devices="|@string.Join("|", deviceCodes)|" data-text="@searchText">
+            <td data-label="Status" class="cell-status">
+              <div class="cell-stack"><span class="status @StatusClass(status.Key)">@status.Label</span><span class="sub">@status.Detail</span></div>
+            </td>
+            <td data-label="Schedule" class="cell-title">
+              <div class="content">
+                <span class="thumb"><img src="@ThumbOf(s)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
+                <div><span class="t" title="@s.Name">@s.Name</span><span class="sub">@DisplayFormat.Plural(s.Items.Count, "video")@(s.IsImmediate ? " · Played now" : "")</span></div>
+              </div>
+            </td>
+            <td data-label="Devices">
+              <div class="tags">
+                @foreach (var code in deviceCodes.Take(2))
+                {
+                  <span class="tag tag--code">@code</span>
+                }
+                @if (deviceCodes.Count > 2)
+                {
+                  <span class="tag" title="@string.Join(", ", deviceCodes.Skip(2))">+@(deviceCodes.Count - 2)</span>
+                }
+              </div>
+            </td>
+            <td data-label="Daily window" class="nowrap num">@DisplayFormat.TimeRange(s.StartTime, s.EndTime)</td>
+            <td data-label="Dates" class="col-wide nowrap">@DisplayFormat.DateRange(s.StartDate, s.EndDate)</td>
+            <td class="cell-actions">
+              <div class="row-actions">
+                <button type="button" class="btn btn--sm" data-modal-open="scheduleDetail-@s.Id">Manage</button>
+                @if (status.Key != "ended")
+                {
+                  <form method="post" action="/portal/schedules/toggle">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="scheduleId" value="@s.Id" />
+                    <button type="submit" class="btn btn--sm"><i class="bi @(s.IsActive ? "bi-pause-fill" : "bi-play-fill")" aria-hidden="true"></i>@(s.IsActive ? "Pause" : "Resume")</button>
+                  </form>
+                }
+                <div class="menu-wrap">
+                  <button type="button" class="btn btn--ghost btn--sm btn--icon" data-menu-toggle aria-expanded="false" aria-controls="scheduleMenu-@s.Id" aria-label="More actions for @s.Name"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
+                  <div class="menu" id="scheduleMenu-@s.Id">
+                    <button type="button" class="menu__item" data-modal-open="scheduleDetail-@s.Id"><i class="bi bi-sliders" aria-hidden="true"></i>Manage videos</button>
+                    <div class="menu__sep"></div>
+                    <form method="post" action="/portal/schedules/delete">
+                      @Html.AntiForgeryToken()
+                      <input type="hidden" name="scheduleId" value="@s.Id" />
+                      <button type="submit" class="menu__item menu__item--danger" data-confirm="Delete “@s.Name”?" data-confirm-detail="@DisplayFormat.Plural(deviceCodes.Count, "device") stop playing it at their next check-in." data-confirm-action="Delete schedule"><i class="bi bi-trash3" aria-hidden="true"></i>Delete</button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <div class="empty-state" data-filter-empty hidden>No schedules match these filters.</div>
+  </section>
 
   @foreach (var s in Model)
   {
@@ -154,34 +167,31 @@ else
       <div class="modal__panel modal__panel--wide">
         <div class="modal__head">
           <div>
-            <p class="modal__eyebrow"><span class="badge @BadgeFor(status.Key)">@status.Label</span> <span class="muted">@status.Detail</span></p>
+            <p class="modal__eyebrow"><span class="status @StatusClass(status.Key)">@status.Label</span><span class="sub">@status.Detail</span></p>
             <h2 class="modal__title" id="scheduleDetailTitle-@s.Id">@s.Name</h2>
           </div>
-          <button type="button" class="btn btn--ghost btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+          <button type="button" class="btn btn--ghost btn--sm btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
         </div>
         <div class="modal__body">
-          <dl class="facts facts--4">
+          <dl class="facts">
             <div><dt>Daily window</dt><dd>@DisplayFormat.TimeRange(s.StartTime, s.EndTime)</dd></div>
             <div><dt>Dates</dt><dd>@DisplayFormat.DateRange(s.StartDate, s.EndDate)</dd></div>
             <div><dt>Type</dt><dd>@(s.IsImmediate ? "Played now" : "Scheduled")</dd></div>
-            <div><dt>Status</dt><dd>@(s.IsActive ? "Active" : "Paused")</dd></div>
+            <div><dt>State</dt><dd>@(s.IsActive ? "Active" : "Paused")</dd></div>
           </dl>
 
-          <h3 class="block-title">Devices <span class="muted">@s.Devices.Count</span></h3>
-          <ul class="chips">
+          <h3 class="block-title">Devices <span class="sub">(@s.Devices.Count)</span></h3>
+          <div class="tags">
             @foreach (var d in s.Devices.OrderBy(x => x.Device.DeviceCode))
             {
-              <li class="chip" title="@d.Device.Location">@d.Device.DeviceCode</li>
+              <span class="tag tag--code" title="@d.Device.Location">@d.Device.DeviceCode</span>
             }
-          </ul>
-
-          <div class="block-head">
-            <h3 class="block-title">Videos <span class="muted">@items.Count</span></h3>
-            <p class="muted">Drag to change the order. Devices pick up changes at their next check-in.</p>
           </div>
+
+          <h3 class="block-title">Videos <span class="sub">(@items.Count) · Drag to reorder. Devices pick up changes at their next check-in.</span></h3>
           @if (!items.Any())
           {
-            <div class="empty empty--compact empty--boxed"><p class="empty__title">No videos in this schedule</p><p class="empty__text">Add one below.</p></div>
+            <p class="note">No videos in this schedule. Add one below.</p>
           }
           else
           {
@@ -189,10 +199,10 @@ else
               @foreach (var item in items)
               {
                 <li class="order-item schedule-item-row" draggable="true" data-item-id="@item.Id" data-schedule-id="@s.Id">
-                  <span class="order-item__handle" aria-hidden="true"><i class="bi bi-grip-vertical"></i></span>
+                  <i class="bi bi-grip-vertical order-item__handle" aria-hidden="true"></i>
                   <span class="order-item__index schedule-order-label">@(item.OrderIndex + 1)</span>
-                  <span class="thumb order-item__thumb"><img src="@(string.IsNullOrWhiteSpace(item.Media.ThumbnailUrl) ? placeholder : item.Media.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
-                  <span class="order-item__text"><span class="truncate">@item.Media.FileName</span><span class="muted">@MediaMeta(item.Media)</span></span>
+                  <span class="thumb"><img src="@(string.IsNullOrWhiteSpace(item.Media.ThumbnailUrl) ? placeholder : item.Media.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
+                  <span class="cell-stack order-item__text"><span class="truncate">@item.Media.FileName</span><span class="sub">@MediaMeta(item.Media)</span></span>
                   <form method="post" action="/portal/schedules/remove-item">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="scheduleItemId" value="@item.Id" />
@@ -206,14 +216,13 @@ else
           <form method="post" action="/portal/schedules/add-item" class="add-row schedule-add-item-form">
             @Html.AntiForgeryToken()
             <input type="hidden" name="scheduleId" value="@s.Id" />
-            <span class="thumb add-row__thumb" data-add-preview><img src="@placeholder" alt="" /></span>
             <label class="add-row__field">
               <span class="sr-only">Video to add</span>
-              <select class="select" name="mediaId" required onchange="updateScheduleAddPreview(this)">
-                <option value="" data-thumbnail="@placeholder">Add a video from your library…</option>
+              <select class="select select--block" name="mediaId" required onchange="this.form.querySelector('[data-add-submit]').disabled = !this.value">
+                <option value="">Add a video from your library…</option>
                 @foreach (var media in medias.OrderBy(m => m.FileName))
                 {
-                  <option value="@media.Id" data-thumbnail="@(string.IsNullOrWhiteSpace(media.ThumbnailUrl) ? placeholder : media.ThumbnailUrl)">@media.FileName (@MediaMeta(media))</option>
+                  <option value="@media.Id">@media.FileName (@MediaMeta(media))</option>
                 }
               </select>
             </label>
@@ -221,431 +230,74 @@ else
           </form>
         </div>
         <div class="modal__foot">
-          <button type="button" class="btn btn--secondary" data-modal-close>Done</button>
+          <button type="button" class="btn" data-modal-close>Done</button>
         </div>
       </div>
     </div>
   }
 }
-</div>
 
-<div class="modal" id="scheduleEditor" hidden role="dialog" aria-modal="true" aria-labelledby="createPanelTitle">
-  <div class="modal__scrim" data-modal-close></div>
-  <div class="modal__panel modal__panel--xl">
-    <div class="modal__head">
-      <span class="modal__icon" id="createPanelIcon"><i class="bi bi-calendar-plus" aria-hidden="true"></i></span>
-      <div>
-        <h2 class="modal__title" id="createPanelTitle">New schedule</h2>
-        <p class="modal__sub" id="createPanelDescription">Play videos on your devices every day between two times.</p>
-      </div>
-      <button type="button" class="btn btn--ghost btn--icon modal__x" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
-    </div>
-
-    <form method="post" action="/portal/schedules/create" id="scheduleCreateForm" class="editor" novalidate>
-      @Html.AntiForgeryToken()
-      <input type="hidden" name="actionType" id="scheduleActionType" value="schedule" />
-      <input type="hidden" name="sourceTab" id="scheduleSourceTab" value="media" />
-      <input type="hidden" name="selectedSourcePlaylistId" id="selectedSourcePlaylistId" />
-
-      <div class="modal__body editor__body">
-        <div class="editor__main">
-          <section class="editor__section" aria-labelledby="editorNameLabel">
-            <div class="field">
-              <label class="field__label" for="scheduleName" id="editorNameLabel">Name</label>
-              <input class="input" id="scheduleName" name="Name" placeholder="For example: Airport lunch promo" maxlength="200" required />
-              <p class="field__error" data-error-for="Name" hidden>Give the schedule a name.</p>
-            </div>
-          </section>
-
-          <section class="editor__section" aria-labelledby="editorWhenTitle">
-            <h3 class="editor__title" id="editorWhenTitle">When</h3>
-            <div class="editor__when">
-              <fieldset class="editor__group">
-                <legend class="field__label">Dates</legend>
-                <div class="presets" data-date-presets>
-                  <button type="button" class="preset" onclick="setDateRange('today')">Today</button>
-                  <button type="button" class="preset" onclick="setDateRange('7d')">7 days</button>
-                  <button type="button" class="preset" onclick="setDateRange('30d')">30 days</button>
-                </div>
-                <div class="pair">
-                  <label class="field"><span class="field__hint">From</span><input class="input" type="date" name="StartDate" id="startDate" required /></label>
-                  <label class="field"><span class="field__hint">To</span><input class="input" type="date" name="EndDate" id="endDate" required /></label>
-                </div>
-                <p class="field__error" data-error-for="dates" hidden>The end date can't be before the start date.</p>
-              </fieldset>
-              <fieldset class="editor__group">
-                <legend class="field__label">Daily window</legend>
-                <div class="presets">
-                  <button type="button" class="preset" onclick="setTimeRange('all-day')">All day</button>
-                  <button type="button" class="preset" onclick="setTimeRange('morning')">Morning</button>
-                  <button type="button" class="preset" onclick="setTimeRange('afternoon')">Afternoon</button>
-                  <button type="button" class="preset" onclick="setTimeRange('evening')">Evening</button>
-                </div>
-                <div class="pair">
-                  <label class="field"><span class="field__hint">Starts</span><input class="input" type="time" name="StartTime" id="startTime" required /></label>
-                  <label class="field"><span class="field__hint">Ends</span><input class="input" type="time" name="EndTime" id="endTime" required /></label>
-                </div>
-                <p class="field__error" data-error-for="times" hidden>The window has to end after it starts, on the same day.</p>
-              </fieldset>
-            </div>
-            <p class="editor__note muted" id="immediateNote" hidden><i class="bi bi-lightning-charge" aria-hidden="true"></i>Starts as soon as you save and plays until the end time. Times are Vietnam time (UTC+7).</p>
-          </section>
-
-          <section class="editor__section" aria-labelledby="editorWhatTitle">
-            <div class="editor__section-head">
-              <h3 class="editor__title" id="editorWhatTitle">What to play</h3>
-              <div class="seg" role="tablist" aria-label="Content source">
-                <button type="button" class="seg__item" role="tab" id="mediaTabBtn" aria-controls="mediaSourcePanel" aria-selected="true" aria-current="true" onclick="switchSourceTab('media')">Videos</button>
-                <button type="button" class="seg__item" role="tab" id="playlistTabBtn" aria-controls="playlistSourcePanel" aria-selected="false" onclick="switchSourceTab('playlist')">A playlist</button>
-              </div>
-            </div>
-
-            <div id="mediaSourcePanel" role="tabpanel" aria-labelledby="mediaTabBtn">
-              @if (!medias.Any())
-              {
-                <div class="empty empty--compact empty--boxed"><p class="empty__title">Your library is empty</p><p class="empty__text">Upload a video first.</p><a class="btn btn--secondary btn--sm" href="/portal/videos">Go to videos</a></div>
-              }
-              else
-              {
-                <div class="pick-grid">
-                  @foreach (var m in medias)
-                  {
-                    <label class="tile">
-                      <input type="checkbox" name="MediaIds" value="@m.Id" data-source="media" />
-                      <span class="thumb tile__thumb"><img src="@(string.IsNullOrWhiteSpace(m.ThumbnailUrl) ? placeholder : m.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /><span class="tile__check" aria-hidden="true"><i class="bi bi-check-lg"></i></span></span>
-                      <span class="tile__name truncate">@m.FileName</span>
-                      <span class="tile__meta muted">@MediaMeta(m)</span>
-                    </label>
-                  }
-                </div>
-              }
-            </div>
-
-            <div id="playlistSourcePanel" role="tabpanel" aria-labelledby="playlistTabBtn" hidden>
-              @if (!playlists.Any())
-              {
-                <div class="empty empty--compact empty--boxed"><p class="empty__title">No playlists yet</p><p class="empty__text">Group videos into a playlist to reuse them.</p><a class="btn btn--secondary btn--sm" href="/portal/playlist">Go to playlists</a></div>
-              }
-              else
-              {
-                <div class="choice-grid">
-                  @foreach (var p in playlists)
-                  {
-                    var pItems = p.Items.OrderBy(i => i.OrderIndex).ToList();
-                    var firstThumb = pItems.Select(i => i.Media?.ThumbnailUrl).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t)) ?? placeholder;
-                    <button type="button" class="choice playlist-choice" data-playlist-id="@p.Id" aria-pressed="false" onclick="selectPlaylistSource(@p.Id)">
-                      <span class="thumb choice__thumb"><img src="@firstThumb" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
-                      <span class="choice__text"><strong class="truncate">@p.Name</strong><span class="muted">@DisplayFormat.Plural(pItems.Count, "video")</span></span>
-                    </button>
-                  }
-                </div>
-                <p class="editor__note muted" id="playlistPreviewEmpty">Pick a playlist to see its videos. You can reorder them for this schedule only.</p>
-                @foreach (var p in playlists)
-                {
-                  <ol class="order-list playlist-preview-list" id="playlistPreview-@p.Id" data-playlist-id="@p.Id" hidden>
-                    @foreach (var item in p.Items.OrderBy(i => i.OrderIndex))
-                    {
-                      <li class="order-item playlist-preview-item" draggable="true" data-media-id="@item.MediaId">
-                        <span class="order-item__handle" aria-hidden="true"><i class="bi bi-grip-vertical"></i></span>
-                        <span class="order-item__index playlist-preview-order">@(item.OrderIndex + 1)</span>
-                        <span class="thumb order-item__thumb"><img src="@(string.IsNullOrWhiteSpace(item.Media.ThumbnailUrl) ? placeholder : item.Media.ThumbnailUrl)" alt="" loading="lazy" onerror="this.onerror=null;this.src='@placeholder';" /></span>
-                        <span class="order-item__text"><span class="truncate">@item.Media.FileName</span><span class="muted">@MediaMeta(item.Media)</span></span>
-                      </li>
-                    }
-                  </ol>
-                }
-              }
-            </div>
-            <p class="field__error" data-error-for="content" hidden>Pick at least one video, or a playlist that has videos.</p>
-          </section>
-        </div>
-
-        <aside class="editor__side">
-          <section class="editor__section" aria-labelledby="editorWhereTitle">
-            <div class="editor__section-head">
-              <h3 class="editor__title" id="editorWhereTitle">Devices</h3>
-              @if (devices.Any())
-              {
-                <button type="button" class="btn btn--ghost btn--sm" data-select-all-devices>Select all</button>
-              }
-            </div>
-            @if (!devices.Any())
-            {
-              <div class="empty empty--compact empty--boxed"><p class="empty__title">No devices yet</p><p class="empty__text">Pair a device before scheduling.</p><a class="btn btn--secondary btn--sm" href="/portal/devices">Go to devices</a></div>
-            }
-            else
-            {
-              <div class="device-picks">
-                @foreach (var d in devices.OrderBy(x => x.DeviceCode))
-                {
-                  <label class="device-pick">
-                    <input type="checkbox" name="DeviceIds" value="@d.Id" />
-                    <span class="device-pick__text"><strong>@d.DeviceCode</strong><span class="muted truncate">@(string.IsNullOrWhiteSpace(d.Location) ? "No location set" : d.Location)</span></span>
-                  </label>
-                }
-              </div>
-            }
-            <p class="field__error" data-error-for="devices" hidden>Pick at least one device.</p>
-          </section>
-        </aside>
-      </div>
-
-      <div class="modal__foot editor__foot">
-        <p class="editor__summary muted" id="editorSummary" aria-live="polite">Nothing selected yet</p>
-        <button type="button" class="btn btn--secondary" data-modal-close>Cancel</button>
-        <button class="btn btn--primary" type="submit" id="scheduleSubmitBtn"><i class="bi bi-calendar-check" aria-hidden="true"></i>Create schedule</button>
-      </div>
-    </form>
-  </div>
-</div>
+<partial name="_PushPanel" model="push" />
 
 @section Scripts {
 <script>
   (function () {
-    var createMode = "schedule";
-    var sourceTab = "media";
-    var selectedPlaylistId = null;
-    var scheduleDraft = @Html.Raw(string.IsNullOrWhiteSpace(scheduleDraftJson) ? "null" : scheduleDraftJson);
-    var form = document.getElementById("scheduleCreateForm");
-    var $ = function (id) { return document.getElementById(id); };
-
-    function pad(n) { return String(n).padStart(2, "0"); }
-    function formatDate(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
-    function addDays(d, n) { var x = new Date(d.getTime()); x.setDate(x.getDate() + n); return x; }
-
-    function applyMode(mode) {
-      createMode = mode === "immediate" ? "immediate" : "schedule";
-      var now = createMode === "immediate";
-      $("scheduleActionType").value = createMode;
-      $("createPanelIcon").innerHTML = now ? '<i class="bi bi-lightning-charge" aria-hidden="true"></i>' : '<i class="bi bi-calendar-plus" aria-hidden="true"></i>';
-      $("createPanelTitle").textContent = now ? "Play now" : "New schedule";
-      $("createPanelDescription").textContent = now
-        ? "Put videos on screen right away. They play until the end time you set."
-        : "Play videos on your devices every day between two times.";
-      $("scheduleSubmitBtn").innerHTML = now
-        ? '<i class="bi bi-play-fill" aria-hidden="true"></i>Start playing'
-        : '<i class="bi bi-calendar-check" aria-hidden="true"></i>Create schedule';
-      $("immediateNote").hidden = !now;
-    }
-
-    window.setDateRange = function (mode) {
-      var today = new Date();
-      var span = mode === "7d" ? 6 : mode === "30d" ? 29 : 0;
-      $("startDate").value = formatDate(today);
-      $("endDate").value = formatDate(addDays(today, span));
-      updateSummary();
-    };
-
-    window.setTimeRange = function (mode) {
-      var pairs = { "all-day": ["00:00", "23:59"], morning: ["06:00", "11:59"], afternoon: ["12:00", "17:59"], evening: ["18:00", "23:59"] };
-      var pair = pairs[mode];
-      if (!pair) return;
-      $("startTime").value = pair[0];
-      $("endTime").value = pair[1];
-    };
-
-    function setImmediateTimeRange() {
-      var now = new Date();
-      $("startTime").value = pad(now.getHours()) + ":" + pad(now.getMinutes());
-      $("endTime").value = "23:59";
-    }
-
-    window.openCreateSchedule = function (mode) {
-      applyMode(mode);
-      window.setDateRange("today");
-      if (createMode === "immediate") setImmediateTimeRange();
-      else if (!$("startTime").value) window.setTimeRange("morning");
-      clearErrors();
-      VendAD.openModal("scheduleEditor");
-    };
-
-    window.switchSourceTab = function (tab) {
-      sourceTab = tab;
-      $("scheduleSourceTab").value = tab;
-      var media = tab === "media";
-      $("mediaSourcePanel").hidden = !media;
-      $("playlistSourcePanel").hidden = media;
-      $("mediaTabBtn").setAttribute("aria-selected", media);
-      $("playlistTabBtn").setAttribute("aria-selected", !media);
-      if (media) { $("mediaTabBtn").setAttribute("aria-current", "true"); $("playlistTabBtn").removeAttribute("aria-current"); }
-      else { $("playlistTabBtn").setAttribute("aria-current", "true"); $("mediaTabBtn").removeAttribute("aria-current"); }
-
-      form.querySelectorAll('input[data-generated="playlist-media"]').forEach(function (i) { i.remove(); });
-      if (media) {
-        selectedPlaylistId = null;
-        $("selectedSourcePlaylistId").value = "";
-        document.querySelectorAll(".playlist-choice").forEach(function (b) { b.setAttribute("aria-pressed", "false"); });
-        document.querySelectorAll(".playlist-preview-list").forEach(function (l) { l.hidden = true; });
-        var hint = $("playlistPreviewEmpty"); if (hint) hint.hidden = false;
-      } else {
-        form.querySelectorAll('#mediaSourcePanel input[type="checkbox"]').forEach(function (cb) { cb.checked = false; });
-      }
-      updateSummary();
-    };
-
-    window.selectPlaylistSource = function (playlistId) {
-      selectedPlaylistId = Number(playlistId);
-      $("selectedSourcePlaylistId").value = selectedPlaylistId;
-      document.querySelectorAll(".playlist-choice").forEach(function (b) { b.setAttribute("aria-pressed", Number(b.dataset.playlistId) === selectedPlaylistId ? "true" : "false"); });
-      document.querySelectorAll(".playlist-preview-list").forEach(function (l) { l.hidden = true; });
-      var hint = $("playlistPreviewEmpty"); if (hint) hint.hidden = true;
-      var list = $("playlistPreview-" + selectedPlaylistId);
-      if (list) list.hidden = false;
-      updateSummary();
-    };
-
-    function syncOrder(list, itemSelector, indexSelector) {
-      list.querySelectorAll(itemSelector).forEach(function (item, i) { item.querySelector(indexSelector).textContent = i + 1; });
-    }
-
-    // Drag to reorder: within a playlist preview (local only) and within a schedule (saved right away).
-    function makeSortable(selector, onDrop) {
-      var dragged = null;
-      document.querySelectorAll(selector).forEach(function (item) {
-        item.addEventListener("dragstart", function (e) { dragged = this; this.classList.add("is-dragging"); e.dataTransfer.effectAllowed = "move"; });
-        item.addEventListener("dragend", function () { this.classList.remove("is-dragging"); dragged = null; });
-        item.addEventListener("dragover", function (e) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; });
-        item.addEventListener("drop", function (e) {
-          e.preventDefault();
-          if (!dragged || dragged === this || dragged.parentElement !== this.parentElement) return;
-          var list = this.parentElement;
-          var items = Array.prototype.slice.call(list.children);
-          list.insertBefore(dragged, items.indexOf(dragged) < items.indexOf(this) ? this.nextSibling : this);
-          onDrop(list);
-        });
-      });
-    }
-
-    makeSortable(".playlist-preview-item", function (list) { syncOrder(list, ".playlist-preview-item", ".playlist-preview-order"); });
-    makeSortable(".schedule-item-row", function (list) {
-      syncOrder(list, ".schedule-item-row", ".schedule-order-label");
-      var first = list.querySelector(".schedule-item-row");
-      if (!first) return;
-      var updates = Array.prototype.map.call(list.querySelectorAll(".schedule-item-row"), function (row, orderIndex) {
-        return { scheduleItemId: Number(row.dataset.itemId), orderIndex: orderIndex };
-      });
-      fetch("/portal/schedules/update-item-order", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "RequestVerificationToken": window.getRequestVerificationToken() },
-        body: JSON.stringify({ scheduleId: Number(first.dataset.scheduleId), updates: updates })
-      }).then(function (r) {
-        if (r.ok) window.showToast("Video order saved.", "success");
-        else { window.showToast("Couldn't save the new order. Reloading.", "error"); setTimeout(function () { location.reload(); }, 900); }
-      }).catch(function () { location.reload(); });
-    });
-
-    function selectedMediaCount() {
-      if (sourceTab === "playlist") {
-        var list = selectedPlaylistId ? $("playlistPreview-" + selectedPlaylistId) : null;
-        return list ? list.querySelectorAll(".playlist-preview-item").length : 0;
-      }
-      return form.querySelectorAll('input[name="MediaIds"]:checked').length;
-    }
-
-    function updateSummary() {
-      var videos = selectedMediaCount();
-      var devices = form.querySelectorAll('input[name="DeviceIds"]:checked').length;
-      var parts = [];
-      if (videos) parts.push(videos + (videos === 1 ? " video" : " videos"));
-      if (devices) parts.push(devices + (devices === 1 ? " device" : " devices"));
-      $("editorSummary").textContent = parts.length ? parts.join(" on ") : "Nothing selected yet";
-    }
-    form.addEventListener("change", updateSummary);
-
-    var selectAll = document.querySelector("[data-select-all-devices]");
-    if (selectAll) selectAll.addEventListener("click", function () {
-      var boxes = form.querySelectorAll('input[name="DeviceIds"]');
-      var all = Array.prototype.every.call(boxes, function (b) { return b.checked; });
-      boxes.forEach(function (b) { b.checked = !all; });
-      selectAll.textContent = all ? "Select all" : "Clear";
-      updateSummary();
-    });
-
-    function showError(key, show) {
-      var el = form.querySelector('[data-error-for="' + key + '"]');
-      if (el) el.hidden = !show;
-      return show;
-    }
-    function clearErrors() { form.querySelectorAll("[data-error-for]").forEach(function (el) { el.hidden = true; }); }
-
-    form.addEventListener("submit", function (e) {
-      form.querySelectorAll('input[data-generated="playlist-media"]').forEach(function (i) { i.remove(); });
-      $("scheduleSourceTab").value = sourceTab;
-
-      var problems = [];
-      if (showError("Name", !form.Name.value.trim())) problems.push(form.Name);
-      if (showError("dates", !$("startDate").value || !$("endDate").value || $("endDate").value < $("startDate").value)) problems.push($("startDate"));
-      if (showError("times", !$("startTime").value || !$("endTime").value || $("endTime").value <= $("startTime").value)) problems.push($("startTime"));
-      if (showError("content", selectedMediaCount() === 0)) problems.push($(sourceTab === "media" ? "mediaTabBtn" : "playlistTabBtn"));
-      if (showError("devices", form.querySelectorAll('input[name="DeviceIds"]:checked').length === 0)) problems.push(form.querySelector('input[name="DeviceIds"]') || $("editorWhereTitle"));
-      if (problems.length) {
+    // Drag to reorder the videos of a schedule; saved right away.
+    var dragged = null;
+    document.querySelectorAll(".schedule-item-row").forEach(function (item) {
+      item.addEventListener("dragstart", function (e) { dragged = this; this.classList.add("is-dragging"); e.dataTransfer.effectAllowed = "move"; });
+      item.addEventListener("dragend", function () { this.classList.remove("is-dragging"); dragged = null; });
+      item.addEventListener("dragover", function (e) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; });
+      item.addEventListener("drop", function (e) {
         e.preventDefault();
-        if (problems[0] && problems[0].focus) problems[0].focus();
-        return;
-      }
-
-      if (sourceTab === "playlist") {
-        var list = $("playlistPreview-" + selectedPlaylistId);
-        Array.prototype.forEach.call(list.querySelectorAll(".playlist-preview-item"), function (item) {
-          var input = document.createElement("input");
-          input.type = "hidden"; input.name = "MediaIds"; input.value = item.dataset.mediaId; input.dataset.generated = "playlist-media";
-          form.appendChild(input);
-        });
-      }
-      var submit = $("scheduleSubmitBtn");
-      submit.disabled = true;
-      submit.textContent = createMode === "immediate" ? "Starting…" : "Creating…";
-    });
-
-    window.updateScheduleAddPreview = function (select) {
-      var row = select.closest(".add-row");
-      var option = select.options[select.selectedIndex];
-      row.querySelector("[data-add-preview] img").src = option.dataset.thumbnail || "/images/video-placeholder.svg";
-      row.querySelector("[data-add-submit]").disabled = !select.value;
-    };
-
-    // Client-side filter for the list.
-    var filter = document.querySelector("[data-schedule-filter]");
-    if (filter) filter.addEventListener("click", function (e) {
-      var btn = e.target.closest("[data-filter]");
-      if (!btn) return;
-      filter.querySelectorAll("[data-filter]").forEach(function (b) { b.removeAttribute("aria-current"); });
-      btn.setAttribute("aria-current", "true");
-      var key = btn.dataset.filter;
-      var shown = 0;
-      document.querySelectorAll(".sched").forEach(function (row) {
-        var match = key === "all" || row.dataset.state === key;
-        row.hidden = !match;
-        if (match) shown++;
+        if (!dragged || dragged === this || dragged.parentElement !== this.parentElement) return;
+        var list = this.parentElement;
+        var items = Array.prototype.slice.call(list.children);
+        list.insertBefore(dragged, items.indexOf(dragged) < items.indexOf(this) ? this.nextSibling : this);
+        var rows = list.querySelectorAll(".schedule-item-row");
+        rows.forEach(function (row, i) { row.querySelector(".schedule-order-label").textContent = i + 1; });
+        var updates = Array.prototype.map.call(rows, function (row, orderIndex) { return { scheduleItemId: Number(row.dataset.itemId), orderIndex: orderIndex }; });
+        fetch("/portal/schedules/update-item-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "RequestVerificationToken": window.getRequestVerificationToken() },
+          body: JSON.stringify({ scheduleId: Number(rows[0].dataset.scheduleId), updates: updates })
+        }).then(function (r) {
+          if (r.ok) window.showToast("Order saved.", "success");
+          else { window.showToast("Couldn't save the order. Reloading.", "error"); setTimeout(function () { location.reload(); }, 900); }
+        }).catch(function () { location.reload(); });
       });
-      document.querySelector("[data-filter-empty]").hidden = shown > 0;
     });
 
-    // A failed create comes back with the draft: reopen the editor with it.
-    if (scheduleDraft) {
-      applyMode(scheduleDraft.actionType);
-      form.Name.value = scheduleDraft.Name || "";
-      $("startDate").value = scheduleDraft.startDate || "";
-      $("endDate").value = scheduleDraft.endDate || "";
-      $("startTime").value = scheduleDraft.startTime || "";
-      $("endTime").value = scheduleDraft.endTime || "";
-      window.switchSourceTab(scheduleDraft.sourceTab || "media");
-      var deviceIds = (scheduleDraft.deviceIds || []).map(String);
-      form.querySelectorAll('input[name="DeviceIds"]').forEach(function (i) { i.checked = deviceIds.indexOf(i.value) >= 0; });
-      var mediaIds = (scheduleDraft.mediaIds || []).map(String);
-      if (sourceTab === "playlist" && scheduleDraft.selectedSourcePlaylistId) {
-        window.selectPlaylistSource(scheduleDraft.selectedSourcePlaylistId);
-        var list = $("playlistPreview-" + scheduleDraft.selectedSourcePlaylistId);
-        if (list) {
-          mediaIds.forEach(function (id) { var item = list.querySelector('.playlist-preview-item[data-media-id="' + id + '"]'); if (item) list.appendChild(item); });
-          syncOrder(list, ".playlist-preview-item", ".playlist-preview-order");
-        }
-      } else {
-        form.querySelectorAll('#mediaSourcePanel input[name="MediaIds"]').forEach(function (i) { i.checked = mediaIds.indexOf(i.value) >= 0; });
-      }
-      updateSummary();
-      VendAD.openModal("scheduleEditor");
+    // Status tabs, search and device filter.
+    var tabs = document.querySelector("[data-schedule-tabs]");
+    if (!tabs) return;
+    var search = document.querySelector("[data-schedule-search]");
+    var device = document.querySelector("[data-schedule-device]");
+    var rows = document.querySelectorAll("[data-schedule-rows] tr");
+    var meta = document.querySelector("[data-schedule-meta]");
+    var filter = "all";
+    function render() {
+      tabs.querySelectorAll("[data-filter]").forEach(function (t) { t.setAttribute("aria-pressed", String(t.dataset.filter === filter)); });
+      var text = search.value.trim().toLowerCase();
+      var shown = 0;
+      rows.forEach(function (row) {
+        var on = (filter === "all" || row.dataset.state === filter)
+          && (!device.value || row.dataset.devices.indexOf("|" + device.value + "|") >= 0)
+          && (!text || row.dataset.text.indexOf(text) >= 0);
+        row.hidden = !on;
+        if (on) shown++;
+      });
+      meta.textContent = shown === rows.length ? rows.length + (rows.length === 1 ? " schedule" : " schedules") : shown + " of " + rows.length + " shown";
+      document.querySelector("[data-filter-empty]").hidden = shown > 0;
     }
+    tabs.addEventListener("click", function (e) {
+      var tab = e.target.closest("[data-filter]");
+      if (!tab) return;
+      filter = tab.dataset.filter;
+      render();
+    });
+    search.addEventListener("input", render);
+    device.addEventListener("change", render);
   })();
 </script>
 }

@@ -292,6 +292,74 @@ public class SecurityIntegrationTests
         Assert.Equal(apk.Length, version.FileSize);
     }
 
+    [Theory]
+    [InlineData("devices", "/portal/devices")]
+    [InlineData(null, "/portal/schedules")]
+    [InlineData("https://example.test/elsewhere", "/portal/schedules")]
+    public async Task PortalCreateSchedule_PlayPlaylistNowOnSelectedDevices_RedirectsToTheRequestedPage(string? returnTo, string expectedLocation)
+    {
+        await using var factory = new VendingAdWebApplicationFactory(useTestAuth: true);
+        await factory.SeedUserAsync(1);
+        int playlistId;
+        int[] deviceIds;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var devices = new[]
+            {
+                new Device { DeviceCode = "VM-A", DeviceName = "VM-A", UserId = 1, IsActive = true, LastSeen = DateTime.UtcNow },
+                new Device { DeviceCode = "VM-B", DeviceName = "VM-B", UserId = 1, IsActive = true, LastSeen = DateTime.UtcNow },
+                new Device { DeviceCode = "VM-OFF", DeviceName = "VM-OFF", UserId = 1, IsActive = true, LastSeen = DateTime.UtcNow.AddDays(-2) },
+                new Device { DeviceCode = "VM-SKIP", DeviceName = "VM-SKIP", UserId = 1, IsActive = true, LastSeen = DateTime.UtcNow }
+            };
+            db.Devices.AddRange(devices);
+            var media = new Media { FileName = "promo.mp4", FileUrl = "/uploads/promo.mp4", FileSize = 1024, DurationSeconds = 10, UserId = 1 };
+            db.Medias.Add(media);
+            var playlist = new Playlist { Name = "Lunch loop", UserId = 1, IsActive = true };
+            playlist.Items.Add(new PlaylistItem { Media = media, OrderIndex = 0 });
+            db.Playlists.Add(playlist);
+            await db.SaveChangesAsync();
+            playlistId = playlist.Id;
+            deviceIds = devices.Take(3).Select(d => d.Id).ToArray();
+        }
+
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        client.UseTestUser(role: "User", userId: 1);
+        var page = await client.GetAsync("/portal/devices");
+        var token = Regex.Match(await page.Content.ReadAsStringAsync(), "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"");
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.True(token.Success);
+
+        var today = DateTime.UtcNow.AddHours(7).ToString("yyyy-MM-dd");
+        var fields = new List<KeyValuePair<string, string>>
+        {
+            new("__RequestVerificationToken", token.Groups[1].Value),
+            new("actionType", "immediate"),
+            new("Name", "Play now: Lunch loop"),
+            new("StartDate", today),
+            new("EndDate", today),
+            new("StartTime", "00:00"),
+            new("EndTime", "23:59"),
+            new("PlaylistId", playlistId.ToString())
+        };
+        fields.AddRange(deviceIds.Select(id => new KeyValuePair<string, string>("DeviceIds", id.ToString())));
+        if (returnTo != null)
+            fields.Add(new("returnTo", returnTo));
+
+        var response = await client.PostAsync("/portal/schedules/create", new FormUrlEncodedContent(fields));
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(expectedLocation, response.Headers.Location?.OriginalString);
+        await using var verify = factory.Services.CreateAsyncScope();
+        var schedule = await verify.ServiceProvider.GetRequiredService<AppDbContext>().PlaybackSchedules
+            .Include(s => s.Devices)
+            .Include(s => s.Items)
+            .SingleAsync();
+        Assert.True(schedule.IsImmediate);
+        Assert.Equal(deviceIds.OrderBy(id => id), schedule.Devices.Select(d => d.DeviceId).OrderBy(id => id));
+        Assert.Single(schedule.Items);
+    }
+
     [Fact]
     public async Task MobileDeviceInfo_WhenRequestLimitExceeded_ReturnsTooManyRequests()
     {

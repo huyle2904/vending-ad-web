@@ -4,10 +4,7 @@ The showcase ads are fictional ("Northline" is not a real brand).
 Their layouts, copy and the QR and type-only ads (`pay-by-qr`, `summer-sale`) were made for this project.
 The photographs inside them belong to the people below and are used under the listed licences.
 
-The same artwork appears in two places:
-
-- `scripts/demo/media/*.jpg`, the stills that `build-demo-media.ps1` turns into the demo videos.
-- `VendingAdSolution/VendingAdSystem/wwwroot/images/showcase/*.jpg`, the wall of ads on the sign-in page.
+The artwork lives in `scripts/demo/media/*.jpg`, the stills that `build-demo-media.ps1` turns into the demo videos.
 
 Each derivative crops, scales and overlays text on the original photograph.
 Changes to the CC BY and CC BY-SA photographs are shared under the same licences.

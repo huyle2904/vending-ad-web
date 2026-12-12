@@ -1,109 +1,119 @@
-@using VendingAdSystem.Helpers
 @model AdminDashboardViewModel
 @{
     ViewData["Title"] = "Admin overview";
-    var deviceTotal = Math.Max(Model.DeviceCount, 1);
-    var scheduleTotal = Math.Max(Model.ScheduleCount, 1);
     var maxUploadCount = Math.Max(Model.UploadsLast7Days.Any() ? Model.UploadsLast7Days.Max(x => x.Count) : 0, 1);
-    var contentMax = Math.Max(Math.Max(Model.VideoCount, Model.PlaylistCount), Math.Max(Model.ScheduleCount, 1));
-    var onlinePct = Math.Round(Model.OnlineDeviceCount * 100.0 / deviceTotal);
     string Pct(int value, int total) => (value * 100.0 / Math.Max(total, 1)).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%";
     var uploadsThisWeek = Model.UploadsLast7Days.Sum(d => d.Count);
-    var today = VietnamTimeFormatter.ToVietnamTime(DateTime.UtcNow);
+    var now = VietnamTimeFormatter.ToVietnamTime(DateTime.UtcNow);
+    var attention = new List<(string Icon, string Css, string Text, string Href, string Action)>();
+    if (Model.DeviceCount == 0)
+        attention.Add(("bi-display", "", "No devices have registered yet. Install the player app on a screen to start.", "/admin/devices", "Devices"));
+    if (Model.OfflineDeviceCount > 0)
+        attention.Add(("bi-wifi-off", "bad", $"{DisplayFormat.Plural(Model.OfflineDeviceCount, "device")} stopped checking in.", "/admin/devices", "Review"));
+    if (Model.UnassignedDeviceCount > 0)
+        attention.Add(("bi-link-45deg", "warn", $"{DisplayFormat.Plural(Model.UnassignedDeviceCount, "device")} registered but not assigned to an account.", "/admin/devices", "Assign"));
+    if (Model.InactiveScheduleCount > 0)
+        attention.Add(("bi-pause-circle", "warn", $"{DisplayFormat.Plural(Model.InactiveScheduleCount, "schedule")} paused.", "/admin/schedules", "Schedules"));
 }
 
-<div class="admin-page">
-  <header class="hero-head">
-    <div>
-      <p class="eyebrow">@DisplayFormat.LongDate(today)</p>
-      <h1 class="display">Admin overview</h1>
-      <p class="lede">@Model.OnlineDeviceCount of @DisplayFormat.Plural(Model.DeviceCount, "device") online across @DisplayFormat.Plural(Model.UserCount, "account"), @DisplayFormat.Plural(Model.RunningScheduleCount, "schedule") playing right now.</p>
-    </div>
-    <div class="hero-head__actions">
-      <a class="btn btn--secondary" href="/admin/devices"><i class="bi bi-display" aria-hidden="true"></i>Devices</a>
-      <a class="btn btn--primary" href="/admin/users"><i class="bi bi-person-plus" aria-hidden="true"></i>Add an account</a>
-    </div>
-  </header>
+<header class="page-head">
+  <div>
+    <h1>Admin overview</h1>
+    <p class="page-sub">@now.ToString("dddd, MMMM d · HH:mm", System.Globalization.CultureInfo.GetCultureInfo("en-US")) (Vietnam time)</p>
+  </div>
+  <div class="page-head__actions">
+    <a class="btn" href="/admin/devices"><i class="bi bi-display" aria-hidden="true"></i>Devices</a>
+    <a class="btn btn--primary" href="/admin/users"><i class="bi bi-person-plus" aria-hidden="true"></i>New account</a>
+  </div>
+</header>
 
-  <section class="figures" aria-label="System at a glance">
-    <a class="figure" href="/admin/users"><span class="figure__num">@Model.UserCount</span><span class="figure__label">Accounts</span></a>
-    <a class="figure" href="/admin/devices"><span class="figure__num">@Model.DeviceCount</span><span class="figure__label">Devices</span></a>
-    <a class="figure" href="/admin/devices"><span class="figure__num">@Model.OnlineDeviceCount</span><span class="figure__label"><span class="dot dot--ok" aria-hidden="true"></span>Online</span></a>
-    <a class="figure" href="/admin/videos"><span class="figure__num">@Model.VideoCount</span><span class="figure__label">Videos</span></a>
-    <a class="figure" href="/admin/schedules"><span class="figure__num">@Model.ScheduleCount</span><span class="figure__label">Schedules</span></a>
-    <div class="figure"><span class="figure__num figure__num--unit">@DisplayFormat.FileSize(Model.TotalStorageBytes)</span><span class="figure__label">Video storage</span></div>
-  </section>
+<nav class="tabs" aria-label="System at a glance">
+  <a class="tab" href="/admin/users"><span class="tab__n">@Model.UserCount</span><span class="tab__l">Accounts</span></a>
+  <a class="tab" href="/admin/devices"><span class="tab__n">@Model.DeviceCount</span><span class="tab__l">Devices</span></a>
+  <a class="tab" href="/admin/devices"><span class="tab__dot dot-ok" aria-hidden="true"></span><span class="tab__n">@Model.OnlineDeviceCount</span><span class="tab__l">Online</span></a>
+  <a class="tab" href="/admin/devices"><span class="tab__dot dot-bad" aria-hidden="true"></span><span class="tab__n">@Model.OfflineDeviceCount</span><span class="tab__l">Offline</span></a>
+  <a class="tab" href="/admin/schedules"><span class="tab__dot dot-ok" aria-hidden="true"></span><span class="tab__n">@Model.RunningScheduleCount</span><span class="tab__l">Schedules on air</span></a>
+  <a class="tab" href="/admin/videos"><span class="tab__n">@Model.VideoCount</span><span class="tab__l">Videos · @DisplayFormat.FileSize(Model.TotalStorageBytes)</span></a>
+</nav>
 
-  <div class="panel-grid">
-    <section class="panel" aria-labelledby="fleetHealthTitle">
-      <header class="panel__head"><h2 class="panel__title" id="fleetHealthTitle">Fleet health</h2><span class="muted">@onlinePct% online</span></header>
-      <div class="stackbar" role="img" aria-label="@Model.OnlineDeviceCount online, @Model.OfflineDeviceCount offline">
-        <span class="stackbar__seg stackbar__seg--ok" style="width:@Pct(Model.OnlineDeviceCount, Model.DeviceCount)"></span>
-        <span class="stackbar__seg stackbar__seg--bad" style="width:@Pct(Model.OfflineDeviceCount, Model.DeviceCount)"></span>
-      </div>
-      <dl class="legend">
-        <div><dt><span class="dot dot--ok" aria-hidden="true"></span>Online</dt><dd>@Model.OnlineDeviceCount</dd></div>
-        <div><dt><span class="dot dot--bad" aria-hidden="true"></span>Offline</dt><dd>@Model.OfflineDeviceCount</dd></div>
-        <div><dt><span class="dot dot--off" aria-hidden="true"></span>Waiting for an account</dt><dd>@Model.UnassignedDeviceCount</dd></div>
-      </dl>
+<div class="dash-grid">
+  <div class="dash-main">
+    <section class="card" aria-labelledby="attentionTitle">
+      <header class="card__head"><h2 class="card__title" id="attentionTitle">Needs attention</h2><span class="sub">@attention.Count</span></header>
+      @if (!attention.Any())
+      {
+        <p class="empty-inline"><i class="bi bi-check-circle-fill ok-icon" aria-hidden="true"></i> Nothing needs attention.</p>
+      }
+      else
+      {
+        <ul class="attention-list">
+          @foreach (var item in attention)
+          {
+            <li class="@(string.IsNullOrEmpty(item.Css) ? "" : "is-" + item.Css)">
+              <i class="bi @item.Icon" aria-hidden="true"></i>
+              <span>@item.Text</span>
+              <a class="btn btn--sm" href="@item.Href">@item.Action</a>
+            </li>
+          }
+        </ul>
+      }
     </section>
 
-    <section class="panel" aria-labelledby="schedulesTitle">
-      <header class="panel__head"><h2 class="panel__title" id="schedulesTitle">Schedules</h2><span class="muted">@Model.RunningScheduleCount playing now</span></header>
-      <div class="stackbar" role="img" aria-label="@Model.ActiveScheduleCount active, @Model.InactiveScheduleCount paused">
-        <span class="stackbar__seg stackbar__seg--ink" style="width:@Pct(Model.ActiveScheduleCount, Model.ScheduleCount)"></span>
-        <span class="stackbar__seg stackbar__seg--muted" style="width:@Pct(Model.InactiveScheduleCount, Model.ScheduleCount)"></span>
+    <section class="card" aria-labelledby="uploadsTitle">
+      <header class="card__head"><h2 class="card__title" id="uploadsTitle">Uploads, last 7 days</h2><span class="sub">@DisplayFormat.Plural(uploadsThisWeek, "video")</span></header>
+      <div class="card__body">
+        <ol class="columns" aria-label="Videos uploaded per day">
+          @foreach (var day in Model.UploadsLast7Days)
+          {
+            var height = day.Count == 0 ? 0 : Math.Max(6, Math.Round(day.Count * 100.0 / maxUploadCount));
+            <li class="columns__day">
+              <span class="columns__bar"><span style="height:@(height)%"></span></span>
+              <strong>@day.Count</strong>
+              <span class="sub">@day.Label</span>
+            </li>
+          }
+        </ol>
       </div>
-      <dl class="legend">
-        <div><dt><span class="dot" aria-hidden="true"></span>Active</dt><dd>@Model.ActiveScheduleCount</dd></div>
-        <div><dt><span class="dot dot--off" aria-hidden="true"></span>Paused</dt><dd>@Model.InactiveScheduleCount</dd></div>
-        <div><dt><i class="bi bi-lightning-charge" aria-hidden="true"></i>Played now · scheduled</dt><dd>@Model.ImmediateScheduleCount · @Model.ScheduledScheduleCount</dd></div>
-      </dl>
-    </section>
-
-    <section class="panel" aria-labelledby="contentTitle">
-      <header class="panel__head"><h2 class="panel__title" id="contentTitle">Content</h2><a class="link-arrow" href="/admin/videos">All videos <i class="bi bi-arrow-right" aria-hidden="true"></i></a></header>
-      <div class="hbars">
-        <div class="hbar"><span class="hbar__label">Videos</span><span class="hbar__track"><span style="width:@Pct(Model.VideoCount, contentMax)"></span></span><span class="hbar__value">@Model.VideoCount</span></div>
-        <div class="hbar"><span class="hbar__label">Playlists</span><span class="hbar__track"><span style="width:@Pct(Model.PlaylistCount, contentMax)"></span></span><span class="hbar__value">@Model.PlaylistCount</span></div>
-        <div class="hbar"><span class="hbar__label">Schedules</span><span class="hbar__track"><span style="width:@Pct(Model.ScheduleCount, contentMax)"></span></span><span class="hbar__value">@Model.ScheduleCount</span></div>
-      </div>
-    </section>
-
-    <section class="panel" aria-labelledby="uploadsTitle">
-      <header class="panel__head"><h2 class="panel__title" id="uploadsTitle">Uploads this week</h2><span class="muted">@DisplayFormat.Plural(uploadsThisWeek, "video")</span></header>
-      <ol class="columns" aria-label="Videos uploaded per day">
-        @foreach (var day in Model.UploadsLast7Days)
-        {
-          var height = day.Count == 0 ? 0 : Math.Max(6, Math.Round(day.Count * 100.0 / maxUploadCount));
-          <li class="columns__day">
-            <span class="columns__bar"><span style="height:@(height)%"></span></span>
-            <strong>@day.Count</strong>
-            <span class="muted">@day.Label</span>
-          </li>
-        }
-      </ol>
     </section>
   </div>
 
-  @if (Model.DeviceCount == 0 || Model.UnassignedDeviceCount > 0 || Model.OfflineDeviceCount > 0)
-  {
-    <section class="panel attention" aria-labelledby="attentionTitle">
-      <header class="panel__head"><h2 class="panel__title" id="attentionTitle">Needs attention</h2></header>
-      <ul class="attention__list">
-        @if (Model.DeviceCount == 0)
-        {
-          <li><span class="attention__icon"><i class="bi bi-display" aria-hidden="true"></i></span><span>No devices have registered yet. Install the player app on a screen to get started.</span></li>
-        }
-        @if (Model.UnassignedDeviceCount > 0)
-        {
-          <li><span class="attention__icon"><i class="bi bi-link-45deg" aria-hidden="true"></i></span><span>@DisplayFormat.Plural(Model.UnassignedDeviceCount, "device") registered but not assigned to an account.</span><a class="link-arrow" href="/admin/devices">Assign <i class="bi bi-arrow-right" aria-hidden="true"></i></a></li>
-        }
-        @if (Model.OfflineDeviceCount > 0)
-        {
-          <li><span class="attention__icon attention__icon--bad"><i class="bi bi-wifi-off" aria-hidden="true"></i></span><span>@DisplayFormat.Plural(Model.OfflineDeviceCount, "device") stopped checking in.</span><a class="link-arrow" href="/admin/devices">Review <i class="bi bi-arrow-right" aria-hidden="true"></i></a></li>
-        }
-      </ul>
+  <div class="dash-side">
+    <section class="card" aria-labelledby="fleetHealthTitle">
+      <header class="card__head"><h2 class="card__title" id="fleetHealthTitle">Fleet</h2><span class="sub">@Pct(Model.OnlineDeviceCount, Model.DeviceCount) online</span></header>
+      <div class="card__body">
+        <div class="fleet__bar fleet__bar--lg" role="img" aria-label="@Model.OnlineDeviceCount online, @Model.OfflineDeviceCount offline">
+          <i class="ok" style="width:@Pct(Model.OnlineDeviceCount, Model.DeviceCount)"></i><i class="bad" style="width:@Pct(Model.OfflineDeviceCount, Model.DeviceCount)"></i>
+        </div>
+        <dl class="kv">
+          <div><dt><span class="tab__dot dot-ok" aria-hidden="true"></span> Online</dt><dd>@Model.OnlineDeviceCount</dd></div>
+          <div><dt><span class="tab__dot dot-bad" aria-hidden="true"></span> Offline</dt><dd>@Model.OfflineDeviceCount</dd></div>
+          <div><dt><span class="tab__dot dot-idle" aria-hidden="true"></span> Not assigned</dt><dd>@Model.UnassignedDeviceCount</dd></div>
+        </dl>
+      </div>
     </section>
-  }
+
+    <section class="card" aria-labelledby="schedulesTitle">
+      <header class="card__head"><h2 class="card__title" id="schedulesTitle">Schedules</h2><span class="sub">@Model.RunningScheduleCount on air</span></header>
+      <div class="card__body">
+        <dl class="kv">
+          <div><dt>Active</dt><dd>@Model.ActiveScheduleCount</dd></div>
+          <div><dt>Paused</dt><dd>@Model.InactiveScheduleCount</dd></div>
+          <div><dt>Played now</dt><dd>@Model.ImmediateScheduleCount</dd></div>
+          <div><dt>Scheduled</dt><dd>@Model.ScheduledScheduleCount</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="contentTitle">
+      <header class="card__head"><h2 class="card__title" id="contentTitle">Content</h2></header>
+      <div class="card__body">
+        <dl class="kv">
+          <div><dt><a href="/admin/videos">Videos</a></dt><dd>@Model.VideoCount</dd></div>
+          <div><dt><a href="/admin/playlists">Playlists</a></dt><dd>@Model.PlaylistCount</dd></div>
+          <div><dt><a href="/admin/schedules">Schedules</a></dt><dd>@Model.ScheduleCount</dd></div>
+          <div><dt>Storage</dt><dd>@DisplayFormat.FileSize(Model.TotalStorageBytes)</dd></div>
+        </dl>
+      </div>
+    </section>
+  </div>
 </div>

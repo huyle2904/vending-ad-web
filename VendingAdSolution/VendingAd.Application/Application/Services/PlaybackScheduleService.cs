@@ -137,7 +137,8 @@ public class PlaybackScheduleService : IPlaybackScheduleService
             }
         });
         await PublishScheduleChangedEventAsync(schedule.Id, ScheduleChangeType.Created);
-        return new PlaybackScheduleActionResult { Success = true, Message = "Schedule created." };
+        var created = request.DeviceIds.Distinct().Count();
+        return new PlaybackScheduleActionResult { Success = true, Message = $"Schedule created for {created} device{(created == 1 ? "" : "s")}." };
     }
 
     public async Task<PlaybackScheduleActionResult> CreateImmediateAsync(int userId, PlaybackScheduleRequest request)
@@ -180,7 +181,8 @@ public class PlaybackScheduleService : IPlaybackScheduleService
             }
         });
         await PublishScheduleChangedEventAsync(schedule.Id, ScheduleChangeType.Created);
-        return new PlaybackScheduleActionResult { Success = true, Message = "Immediate playback started." };
+        var started = request.DeviceIds.Distinct().Count();
+        return new PlaybackScheduleActionResult { Success = true, Message = $"Sent to {started} device{(started == 1 ? "" : "s")}. Playback starts within a minute." };
     }
 
     public async Task<PlaybackScheduleActionResult> UpdateAsync(int userId, PlaybackScheduleRequest request)

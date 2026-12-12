@@ -106,6 +106,32 @@ public static class DisplayFormat
         return Date(utc.Value);
     }
 
+    /// <summary>How long ago, without "ago": "47 min", "3 h", "2 days". Used as "Offline 2 days".</summary>
+    public static string Since(DateTime? utc, DateTime utcNow)
+    {
+        if (!utc.HasValue)
+            return "never seen";
+
+        var elapsed = utcNow - utc.Value;
+        if (elapsed < TimeSpan.FromMinutes(1))
+            return "under a minute";
+        if (elapsed < TimeSpan.FromHours(1))
+            return $"{(int)elapsed.TotalMinutes} min";
+        if (elapsed < TimeSpan.FromDays(1))
+            return $"{(int)elapsed.TotalHours} h";
+        var days = (int)elapsed.TotalDays;
+        return days == 1 ? "1 day" : $"{days} days";
+    }
+
+    /// <summary>What a device is doing, for the status column: offline first, then local file, playing or idle.</summary>
+    public static DeviceState DeviceStatus(bool isOnline, bool isLocalFile, bool hasCurrentSchedule) => (isOnline, isLocalFile, hasCurrentSchedule) switch
+    {
+        (false, _, _) => new DeviceState("offline", "Offline", "status--bad", 0),
+        (true, true, _) => new DeviceState("local", "Local file", "status--warn", 2),
+        (true, false, true) => new DeviceState("playing", "Playing", "status--ok", 3),
+        _ => new DeviceState("idle", "Online · idle", "status--idle", 1)
+    };
+
     public static string FileSize(long bytes)
     {
         if (bytes <= 0)
@@ -133,3 +159,7 @@ public static class DisplayFormat
 
 /// <param name="Key">onair, waiting, upcoming, paused or ended.</param>
 public sealed record ScheduleStatus(string Key, string Label, string Detail);
+
+/// <param name="Key">offline, local, playing or idle.</param>
+/// <param name="Rank">Sort order with problems first.</param>
+public sealed record DeviceState(string Key, string Label, string CssClass, int Rank);
